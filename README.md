@@ -48,13 +48,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-user-skills.ps1
 L0 trivial        implement → check
 L1 normal         inline plan (≤10 lines) → build (tests first) → check → review if risky
 L2 significant    plan-change (rounds + SHORT plan) → self-check → accept → implement-change (TDD)
-                  → check → review-change (fresh context) → fix → handoff only for risk domains
+                  → check → review-change (fresh context) → fix and re-review → handoff only for risk domains
 L3 architectural  as L2 + full plan template + plan review + ADR + handoff always
-Any failure       diagnose-bug
+Unexpected failure diagnose-bug
 Session went wrong → retro
 ```
 
-Done means the product repo's single check command passes. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++, cross-language boundaries) into a product repo.
+Done means the product repo's single check command passes. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++, cross-language boundaries) into a product repo. The agent hook supports Claude Code only; Cursor, Codex and Gemini CLI rely on git hooks and CI, which do not intercept agent file reads or destructive tool calls.
 
 ## Skills
 

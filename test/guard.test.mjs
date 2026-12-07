@@ -177,3 +177,103 @@ test('guard config is valid JSON with compilable patterns', () => {
   const raw = JSON.parse(fs.readFileSync(guardPath.replace(/guard\.mjs$/, 'guard.config.json'), 'utf8'));
   for (const r of [...raw.shell, ...raw.suppressions]) assert.doesNotThrow(() => new RegExp(r.pattern), r.id);
 });
+
+test('git global options before a destructive subcommand are still blocked', () => {
+  const cases = {
+    'git -C . reset --hard': 'git-reset-hard',
+    'git -c core.x=y clean -fd': 'git-clean-force',
+    'git --no-pager branch -D feature': 'git-branch-delete',
+    'git -C sub checkout .': 'git-checkout-all',
+    'git -C sub restore .': 'git-restore-all',
+  };
+  for (const [command, expected] of Object.entries(cases)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(bash('git -C . status'), null);
+  assert.equal(bash('git -C . branch -d merged'), null);
+});
+
+test('recursive delete is found behind paths, wrappers and sh -c', () => {
+  for (const command of [
+    '/bin/rm -rf src',
+    'sudo -u root rm -rf src',
+    'env FOO=1 rm -rf src',
+    'nice -n 10 command rm -rf src',
+    'nohup rm -rf src',
+    'find . -name x | xargs rm -rf',
+    'sh -c "rm -rf src"',
+    "bash -lc 'cd /tmp && rm -rf /work/app/src'",
+    'zsh -c "true; rm -rf src"',
+  ]) {
+    assert.equal(rule(bash(command)), 'recursive-delete', command);
+  }
+  assert.equal(bash('sudo rm -rf dist'), null);
+  assert.equal(bash('/usr/bin/rm -rf node_modules'), null);
+  assert.equal(bash('bash -c "rm -rf dist"'), null);
+});
+
+test('a glob cannot widen a deletable name to its siblings', () => {
+  assert.equal(rule(bash('rm -rf dist*')), 'recursive-delete');
+  assert.equal(rule(bash('rm -rf packages/web/.nex?')), 'recursive-delete');
+  assert.equal(bash('rm -rf dist/*'), null);
+});
+
+test('POSIX containment is case-sensitive, Windows is not', () => {
+  assert.equal(rule(bash('rm -rf /work/App/dist')), 'recursive-delete');
+  assert.equal(bash('Remove-Item -Path C:\\WORK\\APP\\dist -Recurse -Force', winRoot), null);
+});
+
+test('relative delete targets follow cd, or are refused when cwd is unknown', () => {
+  assert.equal(rule(bash('cd .. && rm -rf build')), 'recursive-delete');
+  assert.equal(rule(bash('cd ~ && rm -rf dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd $DIR; rm -rf dist')), 'recursive-delete');
+  assert.equal(bash('cd packages/web && rm -rf .next'), null);
+  assert.equal(bash('cd ~ && rm -rf /work/app/dist'), null, 'absolute target needs no cwd');
+});
+
+test('a checkout inside the temp dir is not deletable through the temp allowance', () => {
+  const root = path.join(os.tmpdir(), 'checkout');
+  assert.equal(rule(bash(`rm -rf ${root}`, root)), 'recursive-delete');
+  assert.equal(rule(bash(`rm -rf ${path.join(root, '.git')}`, root)), 'recursive-delete');
+  assert.equal(rule(bash(`rm -rf ${path.dirname(root)}`, root)), 'recursive-delete');
+  assert.equal(bash(`rm -rf ${path.join(root, 'dist')}`, root), null);
+  assert.equal(bash(`rm -rf ${path.join(os.tmpdir(), 'scratch')}`, root), null);
+});
+
+test('input redirection from a secret file is blocked', () => {
+  for (const command of ['cat <.env', 'wc -l < .env.local', 'node script.js 0<.env']) {
+    assert.equal(rule(bash(command)), 'print-env', command);
+  }
+  assert.equal(bash('cat <.env.example'), null);
+});
+
+test('shell writes to guardrail files are blocked', () => {
+  for (const command of [
+    'echo x > scripts/guard.mjs',
+    'echo x >>.claude/settings.json',
+    'sed -i s/a/b/ scripts/guard.config.json',
+    'cp /tmp/g.mjs scripts/guard.mjs',
+    'mv a .husky/pre-commit',
+    'tee .github/workflows/ci.yml',
+    'cd scripts && echo x > guard.mjs',
+    'Set-Content -Path scripts\\guard.mjs -Value x',
+  ]) {
+    assert.equal(rule(bash(command)), 'protected-path', command);
+  }
+  for (const command of ['cat scripts/guard.mjs', 'git diff scripts/guard.mjs', 'node scripts/guard.mjs < payload.json', 'sed -n 1p scripts/guard.mjs']) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('Edit/Write to a secret file is blocked', () => {
+  for (const tool_name of ['Edit', 'Write']) {
+    const result = evaluate({ tool_name, tool_input: { file_path: '/work/app/.env', content: 'A=1', old_string: 'A=0', new_string: 'A=1' } }, { root: posixRoot, config });
+    assert.equal(rule(result), 'write-secret', tool_name);
+  }
+});
+
+test('an extra copy of an existing suppression is new', () => {
+  const edit = (new_string, old_string) =>
+    evaluate({ tool_name: 'Edit', tool_input: { file_path: '/work/app/src/a.ts', old_string, new_string } }, { root: posixRoot, config });
+  assert.equal(rule(edit('// @ts-ignore\na();\n// @ts-ignore\nb();', '// @ts-ignore\na();\nb();')), 'suppression:ts-ignore');
+});

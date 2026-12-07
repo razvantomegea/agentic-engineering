@@ -12,6 +12,7 @@ function copyPackage(dest) {
   fs.cpSync(path.join(repoRoot, 'bin'), path.join(dest, 'bin'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'AGENTS.md'), path.join(dest, 'AGENTS.md'));
   fs.cpSync(path.join(repoRoot, 'package.json'), path.join(dest, 'package.json'));
+  fs.cpSync(path.join(repoRoot, 'CREDITS.md'), path.join(dest, 'CREDITS.md'));
   fs.cpSync(path.join(repoRoot, '.agents'), path.join(dest, '.agents'), { recursive: true });
 }
 
@@ -487,5 +488,23 @@ test('repo install with --compat writes claude skills, gemini slash commands, an
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('every installed skill carries the MIT credits, in repo and user targets', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agentic-credits-'));
+  const pkg = path.join(tmp, 'pkg');
+  const repo = path.join(tmp, 'repo');
+  const home = path.join(tmp, 'home');
+  copyPackage(pkg);
+  fs.mkdirSync(repo);
+  fs.mkdirSync(home);
+  const result = runInstall(pkg, ['--user', '--repo', repo, '--compat'], { home });
+  assert.equal(result.status, 0, result.stderr);
+  const credits = fs.readFileSync(path.join(repoRoot, 'CREDITS.md'), 'utf8');
+  for (const skills of [path.join(repo, '.agents', 'skills'), path.join(repo, '.claude', 'skills'), path.join(home, '.agents', 'skills'), path.join(home, '.claude', 'skills')]) {
+    for (const name of ['retro', 'plan-change', 'diagnose-bug']) {
+      assert.equal(fs.readFileSync(path.join(skills, name, 'CREDITS.md'), 'utf8'), credits, `${skills}/${name}`);
+    }
   }
 });

@@ -25,7 +25,7 @@ Ship the accepted change with the **least code** that stays correct, verifiable,
 
 ## 1. Context
 
-1. Read the plan once. For a full template plan, run its preflight (Part B §5) before the first edit. Keep a compact map: step, home, paths, seams, checks.
+1. Read the plan once. Before the first edit, run its preflight: Part B §5 for a full template plan, the `Preflight` field for a short plan. A failed check follows its stated failure action. Keep a compact map: step, home, paths, seams, checks.
 2. Inspect the owner, direct callers, interfaces, existing tests at the agreed seams. Targeted reads; expand only when evidence justifies it.
 3. Read complete functions when snippets would hide control flow or side effects.
 

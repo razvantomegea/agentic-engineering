@@ -13,6 +13,7 @@
   "files": [
     "bin/",
     "AGENTS.md",
+    "CREDITS.md",
     ".agents/skills/"
   ],
   "engines": {

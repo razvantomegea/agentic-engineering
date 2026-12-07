@@ -58,7 +58,7 @@ For trivial local changes, skip this process. For substantial architectural work
 
 ## Prerequisites
 
-- Implementation done and check passing; review findings resolved or accepted.
+- Implementation done and the check command passing (or, with none, its absence stated and `setup-guardrails` proposed, per `AGENTS.md#Evidence and done`); review findings resolved or accepted.
 
 ## Limitations
 

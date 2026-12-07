@@ -36,10 +36,10 @@ Build reliable software quickly while the engineer keeps ownership.
 L0 trivial        implement → check
 L1 normal         inline plan (≤10 lines: home, seams, steps, checks) → build (tests first) → check → review if risky
 L2 significant    plan-change (question rounds + SHORT plan) → readiness self-check → human accepts
-                  → implement-change (TDD) → check → review-change (fresh context) → fix BLOCKING/IMPORTANT
+                  → implement-change (TDD) → check → review-change (fresh context) → fix and re-review until no BLOCKING/IMPORTANT
                   → engineering-handoff only for risk domains
 L3 architectural  as L2 + FULL plan template + independent plan review + ADR + handoff always
-Any failure       diagnose-bug (never speculative edit loops)
+Unexpected failure diagnose-bug (not expected red-phase test failures; never speculative edit loops)
 After a session that went wrong → retro
 ```
 

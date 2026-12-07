@@ -34,7 +34,7 @@ When the host supports subagents, run **Spec** and **Standards** as two parallel
 
 ### Spec — behavioral correctness
 
-Missing or partial requirements, behavior nobody asked for, contracts that look implemented but are wrong, regressions. Derive **invariants** (safety, ordering, data integrity, compatibility, liveness) as *given → operation → required outcome* and try to falsify each with realistic counterexamples: boundaries, duplicates, retries, races, stale async, unauthorized callers, rollback. Label unverified ideas as hypotheses. Quote the spec line for each finding.
+Missing or partial requirements, behavior nobody asked for, contracts that look implemented but are wrong, regressions. Derive **invariants** (safety, ordering, data integrity, compatibility, liveness) as *given → operation → required outcome* and try to falsify each with realistic counterexamples: boundaries, duplicates, retries, races, stale async, unauthorized callers, rollback. Label unverified ideas as hypotheses. Quote the spec line for each finding; with no usable spec, cite the code evidence (for example the existing behavior that regressed) and keep coverage UNKNOWN.
 
 ### Standards — repo rules and maintainability
 

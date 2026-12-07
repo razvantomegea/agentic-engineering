@@ -12,7 +12,7 @@ metadata:
 
 # Diagnose Bug
 
-Find the root cause with evidence before writing a fix, then fix the **class** with the least readable code that covers it ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Prohibit: edit → refresh → edit again → pray.
+Find the root cause with evidence before writing a fix, then fix the **class** with the least code that stays readable and covers it ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Prohibit: edit → refresh → edit again → pray.
 
 ## 1. Feedback-loop gate
 
@@ -20,7 +20,7 @@ No hypothesis until there is **one command, already run once**, that is:
 
 - **Red-capable:** it drives the bug's code path and asserts the user's exact symptom, not "didn't crash".
 - **Deterministic:** same verdict every run (flaky bugs: a pinned, high reproduction rate).
-- **Fast:** seconds, not minutes.
+- **Fast:** seconds, not minutes. Slower only when the delay is the symptom itself (a timeout, a TTL); say why.
 - **Agent-runnable:** no human in the loop.
 
 Ways to build it, roughly in order: failing test at a seam, HTTP script, CLI with a fixture diffed against known-good output, headless browser script, replayed captured trace, throwaway harness, property/fuzz loop, bisection harness, differential run old vs new. If you cannot build one, stop, list what you tried, and ask for access, a redacted artifact, or permission to instrument.

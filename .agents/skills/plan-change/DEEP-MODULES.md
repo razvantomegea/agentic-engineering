@@ -1,6 +1,6 @@
 # Deep modules vocabulary
 
-Adapted from mattpocock/skills `codebase-design` (MIT, see the repository's CREDITS.md). Use these words exactly when designing or reviewing structure.
+Adapted from mattpocock/skills `codebase-design` (MIT, see `CREDITS.md` in this skill's folder when installed, or the repository root). Use these words exactly when designing or reviewing structure.
 
 | Term | Meaning |
 |---|---|

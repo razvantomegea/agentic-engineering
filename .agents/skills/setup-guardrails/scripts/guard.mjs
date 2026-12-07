@@ -15,8 +15,8 @@ export function loadConfig(file = path.join(path.dirname(fileURLToPath(import.me
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-// Paths are compared as forward-slash, lower-case strings so Windows and
-// POSIX inputs behave the same on any host.
+// Paths are compared as forward-slash strings so Windows and POSIX inputs
+// behave the same on any host; only drive-letter paths ignore case.
 function normalize(p) {
   let s = p.replace(/\\/g, '/');
   if (/^[a-zA-Z]:/.test(s)) s = s[0].toLowerCase() + s.slice(1);
@@ -32,8 +32,9 @@ function resolveFrom(base, p) {
 }
 
 function isInside(child, parent) {
-  const c = child.toLowerCase();
-  const pr = parent.toLowerCase();
+  const windows = /^[a-z]:/i.test(parent);
+  const c = windows ? child.toLowerCase() : child;
+  const pr = windows ? parent.toLowerCase() : parent;
   return c === pr || c.startsWith(`${pr}/`);
 }
 
@@ -84,9 +85,55 @@ function segments(command) {
   return out.filter((s) => s.length);
 }
 
-function deletionTargets(tokens) {
-  const words = tokens[0] === 'sudo' ? tokens.slice(1) : tokens;
-  const cmd = (words[0] || '').toLowerCase();
+const WRAPPERS = new Set(['sudo', 'doas', 'env', 'command', 'exec', 'nohup', 'nice', 'time', 'timeout', 'xargs']);
+const SHELLS = new Set(['sh', 'bash', 'zsh']);
+const DIR_CHANGES = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl']);
+const DELETERS = new Set(['rm', 'remove-item', 'ri', 'del', 'rd', 'rmdir']);
+const READERS = new Set(['cat', 'type', 'less', 'more', 'head', 'tail', 'get-content', 'gc', 'bat']);
+const WRITERS = new Set([
+  'rm', 'del', 'remove-item', 'cp', 'mv', 'tee', 'touch', 'truncate', 'ln', 'install', 'chmod', 'chown',
+  'copy-item', 'move-item', 'new-item', 'rename-item', 'set-content', 'add-content', 'out-file',
+]);
+
+// "/usr/bin/rm" and "C:\bin\rm" are both "rm".
+function commandName(token) {
+  return (token || '').replace(/\\/g, '/').split('/').pop().toLowerCase();
+}
+
+// Skips wrappers ("sudo -u root", "env A=1", "xargs") to the command they run.
+function unwrap(tokens) {
+  if (!WRAPPERS.has(commandName(tokens[0]))) return tokens;
+  const known = (t) => [SHELLS, DELETERS, READERS, WRITERS, DIR_CHANGES].some((set) => set.has(commandName(t)));
+  const start = tokens.findIndex((t, i) => i > 0 && known(t));
+  return start === -1 ? tokens : tokens.slice(start);
+}
+
+// The script of "sh -c '<script>'" (also bash, zsh, and combined flags like -lc).
+function shellScript(words) {
+  if (!SHELLS.has(commandName(words[0]))) return null;
+  const flag = words.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/i.test(w));
+  return flag === -1 ? null : words[flag + 1] ?? '';
+}
+
+// Operands of "<" or ">" / ">>", attached ("<.env") or separate ("< .env").
+function redirects(tokens, symbol) {
+  const operator = new RegExp(`^\\d*${symbol}+`);
+  return tokens.flatMap((t, i) => {
+    if (!operator.test(t)) return [];
+    const rest = t.replace(operator, '');
+    return rest ? [rest] : tokens.slice(i + 1, i + 2);
+  });
+}
+
+function writeTargets(tokens, words) {
+  const name = commandName(words[0]);
+  const inPlace = (name === 'sed' || name === 'perl') && words.some((w) => /^-[a-z]*i|^--in-place/.test(w));
+  const args = WRITERS.has(name) || inPlace ? words.slice(1).filter((w) => !w.startsWith('-')) : [];
+  return [...redirects(tokens, '>'), ...args];
+}
+
+function deletionTargets(words) {
+  const cmd = commandName(words[0]);
   if (cmd === 'rm') {
     const flags = words.filter((w) => w.startsWith('-'));
     const short = flags.filter((f) => !f.startsWith('--')).join('');
@@ -94,7 +141,7 @@ function deletionTargets(tokens) {
     const force = /f/.test(short) || flags.includes('--force');
     if (recursive && force) return words.slice(1).filter((w) => !w.startsWith('-'));
   }
-  if (['remove-item', 'ri', 'rm', 'del', 'rd', 'rmdir'].includes(cmd)) {
+  if (DELETERS.has(cmd)) {
     const lower = words.map((w) => w.toLowerCase());
     const has = (name) => lower.some((w) => w.startsWith('-') && name.startsWith(w) && w.length > 2);
     if (has('-recurse') && has('-force')) {
@@ -109,20 +156,30 @@ function deletionTargets(tokens) {
   return null;
 }
 
+// cwd is null when a preceding cd could not be resolved statically.
 function deletionAllowed(target, { root, cwd, config }) {
   // Variables and home shortcuts can't be resolved statically: block them.
   if (!target || /[$~`%]/.test(target)) return false;
-  // For a glob, judge the directory before the first wildcard ("dist/*" → "dist").
-  const abs = resolveFrom(cwd, target.split(/[*?[]/)[0] || '.');
-  const strictlyInside = (dir) => isInside(abs, dir) && abs.toLowerCase() !== dir.toLowerCase();
-  if (strictlyInside(normalize(os.tmpdir()))) return true;
+  // A glob is judged by the directory before its wildcard component:
+  // "dist/*" → "dist", but "dist*" → "." because it also matches "distribution".
+  const head = target.split(/[*?[]/)[0];
+  const literal = head === target ? target : head.replace(/[^\\/]*$/, '') || '.';
+  if (cwd === null && !isAbsolute(literal)) return false;
+  const abs = resolveFrom(cwd, literal);
   const r = normalize(root);
-  if (!strictlyInside(r)) return false;
-  return abs.slice(r.length + 1).split('/').some((part) => config.deletableDirs.includes(part));
+  // The checkout and its ancestors are never deletable, even inside the temp dir.
+  if (isInside(r, abs)) return false;
+  if (isInside(abs, r)) return abs.slice(r.length + 1).split('/').some((part) => config.deletableDirs.includes(part));
+  const tmp = normalize(os.tmpdir());
+  return isInside(abs, tmp) && !isInside(tmp, abs);
+}
+
+function isProtected(rel, config) {
+  return config.protectedPaths.some((g) => globToRegExp(g).test(rel));
 }
 
 function checkShell(command, ctx) {
-  const { config } = ctx;
+  const { root, config } = ctx;
   for (const rule of config.shell) {
     if (new RegExp(rule.pattern).test(command)) return { rule: rule.id, message: rule.message };
   }
@@ -130,15 +187,34 @@ function checkShell(command, ctx) {
   for (const m of config.migrationCommands) {
     if (flat.includes(m)) return { rule: 'migration', message: `Applying migrations (\`${m}\`) is a human action` };
   }
+  let { cwd } = ctx;
   for (const tokens of segments(command)) {
-    const cmd = (tokens[0] || '').toLowerCase();
-    if (['cat', 'type', 'less', 'more', 'head', 'tail', 'get-content', 'gc', 'bat'].includes(cmd)) {
-      if (tokens.slice(1).some((t) => isSecretFile(t, config))) {
-        return { rule: 'print-env', message: 'Printing env or key files exposes secrets' };
+    const words = unwrap(tokens);
+    const name = commandName(words[0]);
+    const script = shellScript(words);
+    if (script !== null) {
+      const inner = checkShell(script, { ...ctx, cwd });
+      if (inner) return inner;
+      continue;
+    }
+    if (DIR_CHANGES.has(name)) {
+      const dir = words.slice(1).find((w) => !w.startsWith('-'));
+      const resolvable = dir && !/[$~`%]/.test(dir) && (cwd !== null || isAbsolute(dir));
+      cwd = resolvable ? resolveFrom(cwd ?? '/', dir) : null;
+      continue;
+    }
+    const reads = [...redirects(tokens, '<'), ...(READERS.has(name) ? words.slice(1) : [])];
+    if (reads.some((t) => isSecretFile(t, config))) {
+      return { rule: 'print-env', message: 'Printing env or key files exposes secrets' };
+    }
+    for (const target of writeTargets(tokens, words)) {
+      const rel = relativeToRoot(root, resolveFrom(cwd ?? root, target));
+      if (rel !== null && isProtected(rel, config)) {
+        return { rule: 'protected-path', message: `${rel} is a guardrail file; ask the human to change it` };
       }
     }
-    const targets = deletionTargets(tokens);
-    if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, ctx)))) {
+    const targets = deletionTargets(words);
+    if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd })))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
     }
   }
@@ -150,17 +226,25 @@ function isSecretFile(file, config) {
   return config.secretFiles.some((p) => new RegExp(p, 'i').test(base));
 }
 
+// Lines of `after` beyond their count in `before`: one more copy of an
+// existing suppression is new.
 function addedLines(before, after) {
-  const old = new Set((before || '').split(/\r?\n/));
-  return (after || '').split(/\r?\n/).filter((line) => !old.has(line));
+  const counts = new Map();
+  for (const line of (before || '').split(/\r?\n/)) counts.set(line, (counts.get(line) ?? 0) + 1);
+  return (after || '').split(/\r?\n/).filter((line) => {
+    const left = counts.get(line) ?? 0;
+    counts.set(line, left - 1);
+    return left <= 0;
+  });
 }
 
 function checkWrite(input, toolName, { root, config }) {
   const file = input.file_path || '';
   const rel = relativeToRoot(root, file);
-  if (rel !== null && config.protectedPaths.some((g) => globToRegExp(g).test(rel))) {
+  if (rel !== null && isProtected(rel, config)) {
     return { rule: 'protected-path', message: `${rel} is a guardrail file; ask the human to change it` };
   }
+  if (isSecretFile(file, config)) return { rule: 'write-secret', message: 'Env and key files may hold secrets' };
   let before = '';
   let after = '';
   if (toolName === 'Write') {

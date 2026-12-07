@@ -20,7 +20,11 @@ test('installer bin starts with a shebang npm can exec', () => {
   fs.copyFileSync(bin, dest);
   fs.chmodSync(dest, 0o755);
 
-  const result = spawnSync(dest, ['--help'], { encoding: 'utf8' });
+  // Windows cannot exec a shebang file directly; npm's shim runs it through node.
+  const result =
+    process.platform === 'win32'
+      ? spawnSync(process.execPath, [dest, '--help'], { encoding: 'utf8' })
+      : spawnSync(dest, ['--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr || String(result.error));
   assert.match(result.stdout, /Usage: agentic-engineering/);
   assert.doesNotMatch(result.stdout, /Synced /);

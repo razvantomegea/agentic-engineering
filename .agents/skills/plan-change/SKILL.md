@@ -16,7 +16,7 @@ metadata:
 
 Design the smallest readable shape a human can own: one behavioral home, reuse before create, no speculative layers ([SIMPLICITY.md](../implement-change/SIMPLICITY.md)). Prefer plans that delete or merge files over ones that add them. Write for a reader with no conversation history.
 
-Planning is documentation-only (`AGENTS.md#Phase boundary`). If a required fact needs execution, mark the plan BLOCKED and define the investigation.
+Planning is documentation-only (`AGENTS.md#Phase boundary`). If a fact that determines the design needs execution, mark the plan BLOCKED and define the investigation. Other runtime prerequisites go in the preflight with a failure action.
 
 ## 1. Discover the actual system
 
@@ -71,9 +71,10 @@ Prefer existing seams; use the highest seam that can observe the behavior; fewer
 
 Simulate implementing from the plan alone. Resolve every material "which file / what value / what on failure / how do I know?"
 
-READY only when: `OPEN QUESTIONS` is empty; every existing path, symbol and command is grounded in the baseline; every step has one check; the plan is on disk.
+READY only when: `OPEN QUESTIONS` is empty; every existing path, symbol and command is grounded in the baseline; every step has one check; a saved plan (L2–L3) is on disk.
 
-- **L2:** this readiness gate is the author's self-check; then the human accepts. Run `review-change` in plan mode only if the human asks.
+- **L2 short plan:** this readiness gate is the author's self-check; then the human accepts. Run `review-change` in plan mode only if the human asks.
+- **Full template (any level):** READY means plan-reviewed, as `PLAN-TEMPLATE.md` defines it.
 - **L3:** independent `review-change` in plan mode; resolve BLOCKING and IMPORTANT before acceptance.
 
 Otherwise the plan is DRAFT or BLOCKED. Material changes to accepted behavior, ownership, contracts, or rollout reopen affected decisions.

@@ -2,11 +2,11 @@
   "shell": [
     { "id": "git-push", "pattern": "\\bgit\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*push\\b", "message": "Agents never push" },
     { "id": "force", "pattern": "(?:^|\\s)--force(?:-with-lease|-if-includes)?(?=\\s|$|=)", "message": "--force is never allowed" },
-    { "id": "git-reset-hard", "pattern": "\\bgit\\s+reset\\b[^;&|\\n]*--hard\\b", "message": "git reset --hard discards work" },
-    { "id": "git-clean-force", "pattern": "\\bgit\\s+clean\\b[^;&|\\n]*\\s-[a-zA-Z]*f", "message": "git clean -f deletes untracked files" },
-    { "id": "git-branch-delete", "pattern": "\\bgit\\s+branch\\b[^;&|\\n]*\\s-D\\b", "message": "git branch -D deletes unmerged work" },
-    { "id": "git-checkout-all", "pattern": "\\bgit\\s+checkout\\s+(?:--\\s+)?\\.(?=\\s|$)", "message": "git checkout . discards all changes" },
-    { "id": "git-restore-all", "pattern": "\\bgit\\s+restore\\b[^;&|\\n]*\\s\\.(?=\\s|$)", "message": "git restore . discards all changes" },
+    { "id": "git-reset-hard", "pattern": "\\bgit\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*reset\\b[^;&|\\n]*--hard\\b", "message": "git reset --hard discards work" },
+    { "id": "git-clean-force", "pattern": "\\bgit\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*clean\\b[^;&|\\n]*\\s-[a-zA-Z]*f", "message": "git clean -f deletes untracked files" },
+    { "id": "git-branch-delete", "pattern": "\\bgit\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*branch\\b[^;&|\\n]*\\s-D\\b", "message": "git branch -D deletes unmerged work" },
+    { "id": "git-checkout-all", "pattern": "\\bgit\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*checkout\\s+(?:--\\s+)?\\.(?=\\s|$)", "message": "git checkout . discards all changes" },
+    { "id": "git-restore-all", "pattern": "\\bgit\\s+(?:-\\S+\\s+(?:[^-\\s]\\S*\\s+)?)*restore\\b[^;&|\\n]*\\s\\.(?=\\s|$)", "message": "git restore . discards all changes" },
     { "id": "no-verify", "pattern": "(?:^|\\s)--no-verify\\b", "message": "--no-verify bypasses git hooks" },
     { "id": "publish", "pattern": "\\b(?:(?:npm|pnpm|yarn)\\s+publish|cargo\\s+publish|twine\\s+upload)\\b", "message": "Publishing is a human action" }
   ],

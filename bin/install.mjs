@@ -19,6 +19,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const SKILLS_SRC = path.join(PACKAGE_ROOT, '.agents', 'skills');
 const AGENTS_SRC = path.join(PACKAGE_ROOT, 'AGENTS.md');
+// Skills adapt MIT-licensed work; the notice travels with every installed copy.
+const CREDITS_SRC = path.join(PACKAGE_ROOT, 'CREDITS.md');
 
 const CORE_SKILLS = [
   'engineering-copilot',
@@ -148,7 +150,7 @@ function renameWithRetry(from, to) {
   }
 }
 
-function copyDir(src, dest) {
+function copyDir(src, dest, extraFiles = []) {
   // Installing onto the source tree (this package as --repo, or a skills
   // directory symlinked back at the package) must not delete src first.
   if (isSamePath(src, dest)) return;
@@ -187,6 +189,7 @@ function copyDir(src, dest) {
 
     try {
       fs.cpSync(src, tmp, { recursive: true });
+      for (const file of extraFiles) fs.copyFileSync(file, path.join(tmp, path.basename(file)));
     } catch (err) {
       rmrf(tmp);
       throw err;
@@ -255,7 +258,7 @@ function syncSkill(name, destSkillsRoot) {
     throw new Error(`Missing skill source: ${src}`);
   }
   const dest = path.join(destSkillsRoot, name);
-  copyDir(src, dest);
+  copyDir(src, dest, [CREDITS_SRC]);
   console.log(`Synced ${name} -> ${dest}`);
 }
 

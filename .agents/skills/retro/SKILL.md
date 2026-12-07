@@ -12,7 +12,7 @@ metadata:
 
 # Retro
 
-Improve the agent's **environment** for future runs, not the code from this session. Adapted from mattpocock/skills `retro` (MIT, see CREDITS.md).
+Improve the agent's **environment** for future runs, not the code from this session. Adapted from mattpocock/skills `retro` (MIT, see `CREDITS.md` in this skill's folder when installed, or the repository root).
 
 ## Steps
 

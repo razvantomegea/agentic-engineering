@@ -5,7 +5,7 @@ Use when you, or an agent sharing this context, will implement. Hand-off to a sm
 ```markdown
 # <Title>
 
-Baseline: <commit> · Level: L2 · Status: DRAFT | READY | ACCEPTED <date>
+Baseline: <commit> · Level: L2 · Status: DRAFT | BLOCKED | READY | ACCEPTED <date>
 Decisions record: docs/decisions/<YYYY-MM-DD>-<slug>.md
 
 ## Outcome
@@ -24,6 +24,9 @@ Other files touched: <path — why each is necessary>
 ## Test seams
 - <seam (existing|new)> — catches <x>; misses <y>
 (prefer existing seams, the highest seam that observes the behavior, fewer is better)
+
+## Preflight
+- <command> — expect <result>; on failure: <action>   (or "none")
 
 ## Steps
 1. <step> — check: <one command or observation>
