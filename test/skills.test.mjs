@@ -9,8 +9,12 @@ const skillsRoot = path.join(repoRoot, '.agents', 'skills');
 const installPath = path.join(repoRoot, 'bin', 'install.mjs');
 const agentsPath = path.join(repoRoot, 'AGENTS.md');
 
-const SKILL_WORD_CAP = 1800;
-const AGENTS_WORD_CAP = 800;
+const SKILL_LINE_CAP = 120;
+const SKILL_WORD_CAP = 1200;
+const SKILL_WORD_CAP_OVERRIDES = { 'review-change': 1400 };
+const AGENTS_LINE_CAP = 60;
+const AGENTS_WORD_CAP = 700;
+const readmePath = path.join(repoRoot, 'README.md');
 
 function wordCount(text) {
   return text.split(/\s+/).filter(Boolean).length;
@@ -154,19 +158,64 @@ test('every skill directory is listed in CORE_SKILLS or EXTRA_SKILLS', () => {
   }
 });
 
-test('SKILL.md word counts stay under cap', () => {
+function lineCount(text) {
+  return text.replace(/\n$/, '').split('\n').length;
+}
+
+test('SKILL.md files stay within line and word budgets', () => {
   for (const name of listSkillDirs()) {
     const text = fs.readFileSync(path.join(skillsRoot, name, 'SKILL.md'), 'utf8');
     const words = wordCount(text);
+    const wordCap = SKILL_WORD_CAP_OVERRIDES[name] ?? SKILL_WORD_CAP;
+    assert.ok(words <= wordCap, `${name}/SKILL.md has ${words} words (max ${wordCap})`);
+    const lines = lineCount(text);
+    assert.ok(lines <= SKILL_LINE_CAP, `${name}/SKILL.md has ${lines} lines (max ${SKILL_LINE_CAP})`);
+  }
+});
+
+test('AGENTS.md stays within line and word budgets', () => {
+  const text = fs.readFileSync(agentsPath, 'utf8');
+  const words = wordCount(text);
+  assert.ok(words <= AGENTS_WORD_CAP, `AGENTS.md has ${words} words (max ${AGENTS_WORD_CAP})`);
+  const lines = lineCount(text);
+  assert.ok(lines <= AGENTS_LINE_CAP, `AGENTS.md has ${lines} lines (max ${AGENTS_LINE_CAP})`);
+});
+
+test('no model or vendor routing inside skills (README holds the optional table)', () => {
+  for (const file of walkMarkdown(skillsRoot)) {
+    const text = fs.readFileSync(file, 'utf8');
     assert.ok(
-      words <= SKILL_WORD_CAP,
-      `${name}/SKILL.md has ${words} words (max ${SKILL_WORD_CAP})`,
+      !/\b(?:Opus|Sonnet|Haiku|Fable) \d/.test(text),
+      `${path.relative(repoRoot, file)} names a model; keep model choice in README.md`,
     );
   }
 });
 
-test('AGENTS.md word count stays under cap', () => {
-  const text = fs.readFileSync(agentsPath, 'utf8');
-  const words = wordCount(text);
-  assert.ok(words <= AGENTS_WORD_CAP, `AGENTS.md has ${words} words (max ${AGENTS_WORD_CAP})`);
+test('relative links in AGENTS.md, README.md and CREDITS.md resolve', () => {
+  const linkRe = /\]\(([^)]+)\)/g;
+  for (const file of [agentsPath, readmePath, path.join(repoRoot, 'CREDITS.md')]) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const [, target] of text.matchAll(linkRe)) {
+      if (/^(https?:|mailto:|#)/i.test(target)) continue;
+      const resolved = path.resolve(path.dirname(file), target.split('#')[0]);
+      assert.equal(fs.existsSync(resolved), true, `broken link in ${path.basename(file)}: ${target}`);
+    }
+  }
+});
+
+test('every skill named in AGENTS.md and README.md exists', () => {
+  const skills = new Set(listSkillDirs());
+  const installSrc = fs.readFileSync(installPath, 'utf8');
+  const known = new Set([
+    ...extractQuotedArray(installSrc, 'CORE_SKILLS'),
+    ...extractQuotedArray(installSrc, 'EXTRA_SKILLS'),
+  ]);
+  for (const name of known) assert.ok(skills.has(name), `installer lists missing skill ${name}`);
+  for (const file of [agentsPath, readmePath]) {
+    const text = fs.readFileSync(file, 'utf8');
+    // A backticked kebab-case word that is not a path or flag is a skill reference.
+    for (const [, name] of text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)) {
+      assert.ok(skills.has(name), `${path.basename(file)} names unknown skill \`${name}\``);
+    }
+  }
 });

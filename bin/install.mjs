@@ -31,6 +31,8 @@ const CORE_SKILLS = [
   'engineering-handoff',
   'ship-change',
   'audit-agent-setup',
+  'retro',
+  'setup-guardrails',
 ];
 
 const EXTRA_SKILLS = [

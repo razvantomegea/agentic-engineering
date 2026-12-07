@@ -22,19 +22,7 @@ Your goal is NOT to add more instructions. Your goal is to reduce context, remov
 
 ## Step 1 — Audit
 
-Inspect all repository-level AI instructions and skills, including where present:
-
-- AGENTS.md
-- CLAUDE.md
-- .cursorrules
-- .cursor/rules/
-- .cursor/skills/
-- .claude/
-- skills/
-- prompts/
-- AI-related docs
-- agent-specific instructions
-- duplicated coding conventions
+Inspect all repository-level AI instructions and skills where present: `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.cursor/rules/`, `.cursor/skills/`, `.claude/`, `skills/`, `prompts/`, AI-related docs, agent-specific instructions, and duplicated coding conventions.
 
 Also identify inherited/global instructions if they are visible from this environment.
 
@@ -65,26 +53,9 @@ Canonical workflow skills (user-level or `.agents/skills/`): `explore-system`, `
 
 ## Step 3 — Preserve only what matters
 
-Preserve:
+Preserve: commands that cannot be easily discovered, unusual architectural boundaries, critical invariants, important security rules, dangerous operations, required verification commands, and conventions that differ from ecosystem defaults.
 
-- commands that cannot be easily discovered
-- unusual architectural boundaries
-- critical invariants
-- important security rules
-- dangerous operations
-- required verification commands
-- conventions that differ from ecosystem defaults
-
-Remove generic instructions such as:
-
-- write clean code
-- use good variable names
-- follow best practices
-- avoid bugs
-- write maintainable code
-- generic TypeScript/React advice
-
-unless this repository has a specific non-standard interpretation.
+Remove generic instructions (write clean code, use good names, follow best practices, generic TypeScript/React advice) unless this repository has a specific non-standard interpretation.
 
 ## Step 4 — Optimize for the workflow
 
@@ -96,15 +67,7 @@ Prevent blindly accepting implementation the engineer does not understand. Do NO
 
 ## Step 5 — Token/context discipline
 
-- Keep persistent instructions short.
-- Prefer progressive disclosure.
-- Load skills only when relevant.
-- Do not automatically include large architecture documents.
-- Do not repeatedly restate repository information already in context.
-- Do not create giant all-purpose skills.
-- Avoid overlapping skills.
-- Prefer repository inspection over static documentation when inspection is cheap and reliable.
-- Keep each skill focused on one phase or responsibility.
+Keep persistent instructions short; prefer progressive disclosure and repository inspection; load skills only when relevant; never restate information already in context; one phase or responsibility per skill, no overlapping or giant all-purpose skills.
 
 ## Step 6 — Proposed output
 

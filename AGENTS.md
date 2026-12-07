@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Canonical source: `agentic-engineering` (`npx github:razvantomegea/agentic-engineering`; `--user`, `--repo .`, `--compat`). A product repo's README and `docs/` win for local facts.
+Canonical source: agentic-engineering (`npx github:razvantomegea/agentic-engineering`; `--user`, `--repo .`, `--compat`). A product repo's README and `docs/` win for local facts.
 
 ## Objective
 
