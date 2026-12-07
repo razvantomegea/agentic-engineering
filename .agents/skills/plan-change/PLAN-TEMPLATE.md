@@ -2,7 +2,7 @@
 
 A plan has two parts. **Part A — Why** lets the engineer and the reviewer understand and challenge the change. **Part B — Do** is the execution spec: the implementer reads Part B, Part A §1, and the IDs Part B cites, and decides nothing beyond syntax. Fill every relevant section with repository-grounded content; mark an inapplicable section with a one-line reason. A small change gets short sections, not missing ones.
 
-Planning and plan review are documentation-only (see [SKILL.md](SKILL.md)). Code, commands, and tests in a plan are inert text for later phases.
+Planning and plan review are documentation-only (`AGENTS.md#Phase boundary`). Code, commands, and tests in a plan are inert text for later phases.
 
 ## Writing rules
 

@@ -61,7 +61,7 @@ Target architecture:
 
 Permanent AGENTS.md must NOT become a knowledge dump. Prefer references and discoverability. Agents should inspect the repository when information can be reliably discovered.
 
-Canonical workflow skills (user-level or `.agents/skills/`): `explore-system`, `plan-change`, `implement-change`, `guided-implementation`, `diagnose-bug`, `review-change`, `engineering-handoff`, `ship-change`.
+Canonical workflow skills (user-level or `.agents/skills/`): `explore-system`, `plan-change`, `implement-change`, `guided-implementation`, `diagnose-bug`, `review-change`, `engineering-handoff`, `ship-change`, `retro`, `setup-guardrails`.
 
 ## Step 3 — Preserve only what matters
 
@@ -88,15 +88,9 @@ unless this repository has a specific non-standard interpretation.
 
 ## Step 4 — Optimize for the workflow
 
-Tool roles:
+Workflow: the one in `AGENTS.md#Workflow`; don't restate it in the audited repo.
 
-- Claude Opus 5.5 (effort `high` / `xhigh`): architecture, brainstorming, exploration, planning, review; Fable 5.2 when Opus at `high` still falls short
-- Cursor: implementation (if Claude house: Haiku 5.5 `low`/`medium` for single-file context; else Sonnet 5.5 `medium` — blog well-scoped coding)
-- Codex: independent review (Claude alternative: Opus 5.5 `high` / `xhigh`)
-
-Workflow for meaningful changes:
-
-EXPLORE → UNDERSTAND → PLAN → IMPLEMENT → VERIFY → INDEPENDENT REVIEW → EXPLAIN → OWNERSHIP GATE → MERGE
+Guardrail check: a repo with **no enforced guardrail** (no git hook and no CI job running its check command) is a finding. The fix is `setup-guardrails`, not more prose. Likewise, a mechanical rule written only as prose (a banned API, an import shape, a suppression ban) is a finding whose fix is a lint rule, hook, or CI job.
 
 Prevent blindly accepting implementation the engineer does not understand. Do NOT interrupt trivial changes with unnecessary process. Use judgment based on complexity and risk.
 

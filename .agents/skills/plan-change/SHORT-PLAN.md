@@ -1,0 +1,34 @@
+# Short plan (L2 default, one page)
+
+Use when you, or an agent sharing this context, will implement. Hand-off to a smaller model or another agent, or L3: use [PLAN-TEMPLATE.md](PLAN-TEMPLATE.md) instead. Cite existing code as `path#symbol` at the baseline commit; mark new things `new`.
+
+```markdown
+# <Title>
+
+Baseline: <commit> · Level: L2 · Status: DRAFT | READY | ACCEPTED <date>
+Decisions record: docs/decisions/<YYYY-MM-DD>-<slug>.md
+
+## Outcome
+<observable result a user or caller sees when this is done>
+
+## Preserve
+- <behavior, contract or API that must not change>
+
+## Decisions
+- D-01 <choice> — <why>; <cost>   (answered by <human>, <date>)
+
+## Behavioral home
+<the ONE module to open first> — owns <rules/state>; does not own <x>.
+Other files touched: <path — why each is necessary>
+
+## Test seams
+- <seam (existing|new)> — catches <x>; misses <y>
+(prefer existing seams, the highest seam that observes the behavior, fewer is better)
+
+## Steps
+1. <step> — check: <one command or observation>
+2. ...
+
+## Open questions
+- (empty before READY)
+```
