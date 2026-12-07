@@ -4,7 +4,7 @@ description: >-
   Use when creating a TypeScript repo or auditing/aligning one with the shared standard: stack, strict config,
   module boundaries, agent guardrails. Adapts to the project type.
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
   tags: typescript, standards, guardrails, tooling
 ---
 

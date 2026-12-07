@@ -127,6 +127,14 @@ test('blocks loosening tsconfig, allows other tsconfig edits', () => {
   assert.equal(paths.code, 0, paths.stderr);
 });
 
+test('blocks deleting a strictness flag from tsconfig', () => {
+  const removed = run('Edit', { file_path: file('tsconfig.json'), old_string: '"strict": true,\n    "noUncheckedIndexedAccess": true,', new_string: '"noUncheckedIndexedAccess": true,' });
+  assert.equal(removed.code, 2, removed.stderr);
+  assert.match(removed.stderr, /\[tsconfig-remove-strict\]/);
+  const kept = run('Edit', { file_path: file('tsconfig.json'), old_string: '"strict": true,', new_string: '"strict": true,\n    "noUnusedLocals": true,' });
+  assert.equal(kept.code, 0, kept.stderr);
+});
+
 const blockedContent = [
   ['src/a.ts', 'const x = 1;\n// @ts-ignore\nfoo(x);', 'ts-ignore'],
   ['src/a.ts', '// @ts-expect-error\nfoo();', 'ts-expect-error-no-reason'],

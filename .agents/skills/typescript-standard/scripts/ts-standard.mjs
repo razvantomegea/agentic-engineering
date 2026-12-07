@@ -102,7 +102,7 @@ function detect() {
     tools,
     configs: {
       tsconfig: firstExisting(['tsconfig.json']),
-      lint: firstExisting(['biome.json', 'biome.jsonc', '.oxlintrc.json', 'oxlint.config.ts', 'eslint.config.js', 'eslint.config.mjs', 'eslint.config.ts', '.eslintrc.json', '.eslintrc.cjs', 'biome.json', 'biome.jsonc']),
+      lint: firstExisting(['biome.json', 'biome.jsonc', '.oxlintrc.json', 'oxlint.config.ts', 'eslint.config.js', 'eslint.config.mjs', 'eslint.config.ts', '.eslintrc.json', '.eslintrc.cjs']),
       format: firstExisting(['biome.json', 'biome.jsonc', '.oxfmtrc.json', '.oxfmtrc.jsonc', '.prettierrc', '.prettierrc.json', 'prettier.config.js', 'prettier.config.mjs']),
       architecture: firstExisting(['.fallowrc.json', '.fallowrc.jsonc', 'fallow.toml', 'knip.json', 'knip.config.ts', '.dependency-cruiser.cjs', '.dependency-cruiser.js']),
       gitHooks: firstExisting(['lefthook.yml', 'lefthook.yaml', '.husky']),
@@ -163,7 +163,7 @@ function audit(facts) {
   add('TS-06', missing.length === 0 && fmt ? 'PASS' : 'FAIL', 'Scripts: check, typecheck, lint (incl. format check), test',
     [...missing, fmt ? null : 'format check'].filter(Boolean).join(', ') || 'ok');
   const check = scripts.check ?? '';
-  const chained = ['typecheck', 'lint', 'test'].every((s) => check.includes(s)) && (biomeCheck || /format|fmt/.test(check));
+  const chained = ['typecheck', 'lint', 'arch', 'audit:code', 'test'].every((s) => check.includes(s)) && (biomeCheck || /format|fmt/.test(check));
   add('TS-07', chained ? 'PASS' : 'FAIL', '`check` runs format check, lint, typecheck, architecture and tests', check || 'missing');
 
   const tsVersion = installedVersion('typescript') ?? deps.typescript ?? '';
@@ -216,7 +216,7 @@ function audit(facts) {
   const files = walk('');
   const envOffenders = files.filter((f) => !/(^|\/)env\.ts$|\.config\.(ts|mts)$|\.test\.|\.spec\./.test(f) && /\bprocess\.env\b/.test(read(f)));
   add('TS-21', envOffenders.length === 0 ? 'PASS' : 'FAIL', 'process.env only in the validated env module', envOffenders.slice(0, 5).join(', '));
-  const suppressionRe = /@ts-(ignore|nocheck)|(eslint|oxlint)-disable(?![^\n]*\s--\s)|\bas\s+any\b|\bas\s+unknown\s+as\b/g;
+  const suppressionRe = /@ts-(ignore|nocheck)|(eslint|oxlint)-disable(?![^\n]*\s--\s)|biome-ignore(-all|-start)?\s+lint\/[\w/]+\s*(\*\/)?\s*$|\bas\s+any\b|\bas\s+unknown\s+as\b/gm;
   const suppressions = files.reduce((n, f) => n + (read(f).match(suppressionRe)?.length ?? 0), 0);
   add('TS-22', suppressions === 0 ? 'PASS' : 'WARN', 'No unexplained suppressions or `any` casts (ratchet to 0)', `${suppressions} found in ${files.length} files`);
   const defaultExports = files.filter((f) => !/(^|\/)(app|pages)\/|\.config\.|\.stories\./.test(f) && /^export default\b/m.test(read(f)));

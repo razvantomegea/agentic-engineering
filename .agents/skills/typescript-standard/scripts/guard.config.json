@@ -134,6 +134,13 @@
       "files": "(^|/)tsconfig[^/]*\\.json$",
       "pattern": "\"(skipDefaultLibCheck|suppressImplicitAnyIndexErrors|noStrictGenericChecks)\"\\s*:\\s*true",
       "reason": "Weakens type checking."
+    },
+    {
+      "id": "tsconfig-remove-strict",
+      "files": "(^|/)tsconfig[^/]*\\.json$",
+      "pattern": "\"(strict|strictNullChecks|noImplicitAny|noUncheckedIndexedAccess|exactOptionalPropertyTypes|noImplicitOverride|noImplicitReturns|noFallthroughCasesInSwitch|noPropertyAccessFromIndexSignature|verbatimModuleSyntax|isolatedModules|erasableSyntaxOnly)\"\\s*:\\s*true",
+      "when": "removed",
+      "reason": "Removes a strictness flag (deleting it turns it off)."
     }
   ],
   "suppressions": [
