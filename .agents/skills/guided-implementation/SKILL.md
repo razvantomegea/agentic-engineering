@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Help the human write the **least necessary, most readable** code for the plan — agent guides, human types. Prefer minimal scaffold over dumped solutions. Align with [SIMPLICITY.md](../implement-change/SIMPLICITY.md). If using Claude (house): single-file step / single-file context → **Haiku 5.5** **`low`** / **`medium`**; otherwise **Sonnet 5.5** **`medium`**.
+Help the human write the **least necessary, most readable** code for the plan — agent guides, human types. Prefer minimal scaffold over dumped solutions. Align with [SIMPLICITY.md](../implement-change/SIMPLICITY.md).
 
 Use when an implementation plan already exists and the human wants to write the code with the agent as wingman.
 

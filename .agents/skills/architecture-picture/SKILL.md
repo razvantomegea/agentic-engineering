@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Give the human a shared visual mental model before large changes — so implementation writes less speculative code. Not a substitute for `plan-change`. If using Claude (house): **Opus 5.5**, effort **`high`** / **`xhigh`**; **Fable 5.2** for hardest/L3 architecture (blog).
+Give the human a shared visual mental model before large changes — so implementation writes less speculative code. Not a substitute for `plan-change`.
 
 Produce a self-contained HTML page that shows the big picture, architecture, flow, and modules for a planned change. The page is the shared mental model the human reviews before implementation.
 
