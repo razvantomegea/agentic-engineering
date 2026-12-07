@@ -1,4 +1,4 @@
-﻿# Agentic Engineering
+# Agentic Engineering
 
 Minimal, vendor-neutral agent setup. Principle:
 
@@ -40,58 +40,55 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-user-skills.ps1
 
 ## Always-on
 
-`AGENTS.md` is the permanent policy: ownership, hard rules (including **verify, don't guess**), **request triage**, change discipline, phase boundary, complexity gates, roles. Keep it short. Product facts stay in each repo's README and `docs/`. Hard-to-reverse decisions go in `docs/adr/`.
+`AGENTS.md` is the permanent policy and the only home for the hard rules, request triage, workflow, phase boundary, evidence labels and definition of done. Keep it short. Product facts stay in each repo's README and `docs/`.
 
-On the first reply to non-trivial work, agents state a complexity guess, fill missing outcome/scope/preserve/constraint/verification slots, and ask one batched round — or state safe assumptions and proceed (see `AGENTS.md` Request triage).
-
-## On-demand skills
-
-Canonical source in this repo: `.agents/skills/`.
-
-### Hierarchy
+## Workflow
 
 ```text
-engineering-copilot      ← What situation am I in?
-        ↓
-specific workflow skill  ← How should I handle it?
-        ↓
-agent/tool               ← Who should do the work?
-        ↓
-engineering-handoff      ← Do I actually understand it?
+L0 trivial        implement → check
+L1 normal         inline plan (≤10 lines) → build (tests first) → check → review if risky
+L2 significant    plan-change (rounds + SHORT plan) → self-check → accept → implement-change (TDD)
+                  → check → review-change (fresh context) → fix → handoff only for risk domains
+L3 architectural  as L2 + full plan template + plan review + ADR + handoff always
+Any failure       diagnose-bug
+Session went wrong → retro
 ```
 
-### Core workflow (load when relevant)
+Done means the product repo's single check command passes. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++, cross-language boundaries) into a product repo.
 
-| Skill | Role | Phase |
-|-------|------|--------|
-| `engineering-copilot` | any | Meta: classify situation, route, prevent overengineering |
-| `explore-system` | Claude Opus 5.5 (`high`/`xhigh`) | Map system; no implementation |
-| `plan-change` | Claude Opus 5.5 (`high`/`xhigh`) | Detailed questions + two-part plan: why (decisions, contracts) and do (preflight, anchored steps, checks) |
-| `implement-change` | Cursor (Claude: Haiku single-file; else Sonnet `medium`) | Execute approved plan |
-| `guided-implementation` | any (Claude: Haiku/Sonnet as above) | Guide human through plan; human writes |
-| `diagnose-bug` | Cursor (Claude: Haiku single-file; else Sonnet `medium`) | Evidence-based debugging |
-| `review-change` | Codex (Claude: Opus 5.5 `high`/`xhigh`) | Plan-readiness review before coding + independent implementation review |
-| `engineering-handoff` | Claude/Cursor (Opus 5.5 `high`/`xhigh`) | Teach + quiz → ownership |
-| `ship-change` | any | Orchestrate by complexity |
-| `audit-agent-setup` | any | Audit/reset a repo's agent config |
+## Skills
 
-### Optional extras (kept)
+Canonical source: `.agents/skills/`.
 
-- `architecture-picture` — HTML architecture page before large structural change
-- `frontend-interview-drill` — interview practice
-- `frontend-manual-practice` — weekly deliberate practice; agent teaches/reviews, human writes
-- `tutor-me` — explain only; user writes and runs everything
+| Skill | Tier | Use |
+|-------|------|-----|
+| `engineering-copilot` | core | Unsure what's next; routes |
+| `explore-system` | core | Map unfamiliar code; no edits |
+| `plan-change` | core | Question rounds + short (L2) or full (L3) plan |
+| `implement-change` | core | Build the accepted plan with TDD |
+| `guided-implementation` | core | Human writes the code; agent guides |
+| `diagnose-bug` | core | Feedback loop → hypotheses → root-cause fix |
+| `review-change` | core | Plan readiness or diff review, two axes |
+| `engineering-handoff` | core | Teach + quiz for ownership |
+| `ship-change` | core | Sequence L2/L3 to merge |
+| `audit-agent-setup` | core | Slim a repo's agent config |
+| `retro` | core | User-invoked session retrospective |
+| `setup-guardrails` | core | User-invoked hooks, CI and lint for a product repo |
+| `architecture-picture` | extra | HTML architecture page for large changes |
+| `frontend-interview-drill` | extra | Interview practice |
+| `frontend-manual-practice` | extra | Deliberate practice; human writes |
+| `tutor-me` | extra | Explain only; user runs everything |
 
-## Complexity
+## Optional: model choice
 
-- **L0** trivial → implement → verify
-- **L1** normal → brief explore → inline plan → implement → verify → review if useful → short handoff
-- **L2/L3** significant/architectural → full `ship-change` (+ ADR at L3)
+Not policy; pick what your hosts offer. Raise effort before switching models.
 
-Solo products: SPEC → BUILD → TEST → REVIEW → SHIP; full handoff only for auth, payments, security, infra, data loss, expensive APIs, business-critical logic.
+| Phase | Claude | Other hosts |
+|-------|--------|-------------|
+| Explore, plan, review | Opus 5.5 `high`/`xhigh`; Fable 5.2 for the hardest L3 | Codex for independent review |
+| Implement, debug | Sonnet 5.5 `medium`; Haiku 5.5 `low`/`medium` for single-file context | Cursor |
+| Handoff | Opus 5.5 `high` | — |
 
-Planning uses `.agents/skills/plan-change/QUESTION-BANK.md` and `PLAN-TEMPLATE.md` (plus `UI-SPEC.md` for design references). Ask every relevant unresolved question in rounds, with concrete scenarios, options, consequences, and recommendations. Save the plan under the product repo's existing plan location or `docs/plans/`; significant work requires plan review before acceptance and implementation. Explicit requests for exhaustive planning override brevity defaults. `implement-change` follows the accepted steps and returns material gaps to planning.
+## Credits
 
-## Roles
-
-Planning and review phase boundaries: see `AGENTS.md` (Verification → Phase boundary). Claude house ladder: plan/review → Opus 5.5 `high`/`xhigh`; implement → Sonnet 5.5 `medium`; single-file context → Haiku 5.5 `low`/`medium` (raise effort before switching models). Blog baseline differs — see `ship-change`. Claude = Thinker · Cursor = Builder · Codex = Skeptic · Claude/Cursor = Teacher after review.
+Several ideas are adapted from mattpocock/skills (MIT). See [CREDITS.md](CREDITS.md).

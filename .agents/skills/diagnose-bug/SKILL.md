@@ -1,90 +1,81 @@
 ---
 name: diagnose-bug
 description: >-
-  Use when behavior is broken, flaky, wrong, throwing, or slow. Runs a strict
-  observation-hypothesis-evidence loop instead of speculative edit-refresh
-  cycles. Do not use for greenfield features.
+  Use when behavior is broken, flaky, wrong, throwing, or slow. Builds a red
+  feedback loop, then tests ranked hypotheses instead of
+  speculative edit-refresh cycles. Not for greenfield features.
 metadata:
   author: Razvan Tomgea
-  version: "1.0.0"
+  version: "2.0.0"
   tags: engineering, debugging, diagnosis
 ---
 
 # Diagnose Bug
 
-## Purpose
+Find the root cause with evidence before writing a fix, then fix the **class** with the least readable code that covers it ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Prohibit: edit → refresh → edit again → pray.
 
-Find root cause with evidence before writing a fix — then fix the **class** with the least amount of readable code that covers it ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Best tool: **Cursor**. If using Claude (house): single-file / single-file context → **Haiku 5.5** **`low`** / **`medium`**; otherwise **Sonnet 5.5** **`medium`**. Raise effort before switching models; escalate Sonnet → Opus if stuck.
+## 1. Feedback-loop gate
 
-Prohibit: edit → refresh → edit again → pray.
+No hypothesis until there is **one command, already run once**, that is:
 
-## Loop
+- **Red-capable:** it drives the bug's code path and asserts the user's exact symptom, not "didn't crash".
+- **Deterministic:** same verdict every run (flaky bugs: a pinned, high reproduction rate).
+- **Fast:** seconds, not minutes.
+- **Agent-runnable:** no human in the loop.
+
+Ways to build it, roughly in order: failing test at a seam, HTTP script, CLI with a fixture diffed against known-good output, headless browser script, replayed captured trace, throwaway harness, property/fuzz loop, bisection harness, differential run old vs new. If you cannot build one, stop, list what you tried, and ask for access, a redacted artifact, or permission to instrument.
+
+## 2. Minimise
+
+Cut inputs, callers, config, data and steps one at a time, re-running the loop after each cut. Done when every remaining element is load-bearing.
+
+## 3. Hypothesise, then loop
+
+Write **3–5 ranked, falsifiable hypotheses** ("if X, then changing Y makes it disappear") and show them to the user before testing any.
 
 ```text
-OBSERVATION
-
-EXPECTED BEHAVIOR
-
-ACTUAL BEHAVIOR
-
-HYPOTHESES
+OBSERVATION / EXPECTED / ACTUAL
+LOOP COMMAND (and its red output)
+HYPOTHESES (ranked)
 1.
 2.
 3.
-
-EVIDENCE NEEDED
-
-EXPERIMENT
-
-RESULT
-
-UPDATED HYPOTHESES
-
+EXPERIMENT → RESULT → UPDATED HYPOTHESES
 ROOT CAUSE
-
 FIX
-
 REGRESSION TEST
 ```
 
-## Critical rule
+Do not modify production code until evidence supports a root cause, unless the edit is an intentional diagnostic experiment.
 
-Do not modify production code until there is enough evidence supporting a plausible root cause, unless the modification itself is an intentional diagnostic experiment.
+- Tag every temporary log `[DEBUG-xxxx]` (one random tag per session) so a single grep removes them all before done.
+- Redact secrets in everything shown: write `<REDACTED>`. Quote only the lines that carry the signal.
 
-## Fix the class, not the case
+## 4. Fix the class, not the case
 
-- The fix must handle every input that shares the root cause. A guard tests the property that is wrong (`amount < 0`, `index >= length`), never only the value that failed (`amount === -1`) unless that value is the whole class.
-- Forbidden: a special-case branch for one input when the root cause is shared logic; suppressing the error for that case; a null check at the one crashing call site while other call sites that receive null still mishandle it. A local check is fine when those other call sites already handle null correctly.
-- Regression test: when the root cause is shared logic, include at least one input from the same class that was not the original trigger. When the class genuinely has one case (wrong config key, single race window), say why in one line.
-- If covering the class needs changes outside the requested scope, report it instead of widening silently.
-- A too-particular fix is a hardcoded patch ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Prefer the smallest correct fix; do not add speculative infrastructure.
+- The fix handles every input that shares the root cause. A guard tests the property that is wrong (`amount < 0`), never only the value that failed (`amount === -1`) unless that value is the whole class.
+- Forbidden: a special-case branch for one input when the cause is shared logic; suppressing the error for that case; a null check at the one crashing call site while other call sites still mishandle null.
+- Regression test at the correct seam: when the cause is shared logic, include at least one input from the class that was not the original trigger. When the class genuinely has one case, say why in one line.
+- **No correct seam exists** for a regression test: report that as a finding; don't force a test past the interface.
+- Covering the class needs changes outside scope: report it; don't widen silently.
 
-## Stop gate
+## 5. Stop gate
 
-After two consecutive experiments that make no useful progress toward identifying the root cause, or when the next step would be a speculative production edit, stop and report the open hypotheses, the evidence gathered, and the next experiment needed — do not keep patching.
+After two consecutive experiments with no useful progress, or when the next step would be a speculative production edit, stop and report the hypotheses, the evidence gathered, and the next experiment needed.
 
 ## Completion
 
-State root cause, fix and why it covers the whole class, regression coverage, and what remains unverified.
-
-## Prerequisites
-
-- Reproducible symptom or failing check when available; an observed symptom or report is enough to begin. Prefer reproduction as an investigation step (Loop: EVIDENCE NEEDED / EXPERIMENT). When a production report cannot be reproduced, proceed with logs-only diagnosis using available logs, code, and tests.
-
-## Limitations
-
-- Not for feature design (`plan-change`) or unexplained refactors.
-- Do not ship a one-off guard that leaves sibling inputs failing.
+Root cause; the fix and why it covers the whole class; the loop command now green; regression coverage; `[DEBUG-` grep returns nothing; what remains unverified.
 
 ## Troubleshooting
 
 | Failure | Action |
 |---------|--------|
-| No progress after two experiments | Stop gate — report hypotheses and next evidence |
+| No red-capable command | Don't hypothesise; build the loop or ask for access |
 | Fix only matches the trigger value | Reject; generalize to the class (rule 10) |
-| Flaky / timing | Capture ordering evidence before editing |
+| Flaky / timing | Raise the reproduction rate before editing |
 
 ## Examples
 
 - **Use:** "Checkout throws when the cart is empty — diagnose before fixing."
-- **Do not use:** "Add a new payments provider" → `plan-change` / `ship-change`.
+- **Do not use:** "Add a new payments provider" → `plan-change`.

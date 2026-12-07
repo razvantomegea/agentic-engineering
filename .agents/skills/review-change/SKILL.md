@@ -2,165 +2,92 @@
 name: review-change
 description: >-
   Use for plan readiness, PRs, branch diffs, or post-implementation review.
-  Adversarial review of spec, standards, simplicity, and verification. Do not
-  use to implement fixes.
+  Adversarial two-axis review of spec and standards, with evidence labels. Do
+  not use to implement fixes.
 metadata:
   author: Razvan Tomgea
-  version: "1.0.0"
+  version: "2.0.0"
   tags: engineering, review, quality
 ---
 
 # Review Change — Prove What You Can, Challenge What You Cannot
 
-## Purpose
+Act as a skeptical, independent engineer with fresh context. Find **real, consequential defects**, not a quota. Central question: **what must always be true, and can this plan or diff violate it?** A clean review is valid.
 
-Prove what the plan or diff claims, and challenge unnecessary code surface. Prefer findings that protect correctness and human readability over taste. A clean review is valid. Prefer Codex with fresh context; if using Claude for review: **Opus 5.5**, effort **`high`** / **`xhigh`**.
+Review is documentation-only (`AGENTS.md#Phase boundary`). Suggested patches are inert text; a request to fix is a phase transition to `implement-change` or `plan-change`. Never claim to have run a check.
 
-Act as a skeptical, independent engineer, preferably with fresh context. Find **real, consequential defects**, not a quota of findings. Challenge the author's explanation using the specification, accepted decisions, actual code, callers, and supplied verification results.
+## 1. Contract
 
-Central question: **What must always be true, and can this plan or implementation violate it?**
+**Mode.** *Plan:* the saved plan, linked decisions, baseline code, and `../plan-change/PLAN-TEMPLATE.md` or `SHORT-PLAN.md` (plus `UI-SPEC.md` for UI). Required at L3; at L2 only when the human asks. *Implementation:* the diff against the accepted plan or request. *Both:* report separately; plan readiness never proves the implementation.
 
-## 0. Documentation-only boundary
+**Pin the fixed point (implementation mode).** Use the base the user gave; else the merge-base with the default branch, stated. Before anything else:
 
-Review is documentation-only (see `AGENTS.md` Phase boundary): read files/diffs/logs, ask questions, write review docs — never execute code, checks, scripts, or installs, and never edit source, tests, config, dependencies, or the implementation plan. Suggested patches and commands are *inert review documentation*. A request to fix findings is a **phase transition** (send to `plan-change` or `implement-change`), not permission to fix while reviewing. Attribute evidence; never claim to have run a check.
+1. `git rev-parse <base>` resolves, or stop: bad ref.
+2. The diff is `git diff --merge-base <base>` plus untracked files (`git ls-files --others --exclude-standard`); commits are `git log <base>..HEAD --oneline`.
+3. An empty diff stops the review here.
 
-## 1. Establish the review contract
+**Authority order:** explicit user instructions and accepted decisions → issue/spec → repo docs and ADRs → engineering rules (`AGENTS.md`, CONTRIBUTING) → existing behavior and nearby patterns. No usable spec: mark coverage UNKNOWN and ask only decisions that change the verdict.
 
-### Mode
+## 2. Two axes, kept apart
 
-- **Plan:** assess a proposed plan before coding. Read the plan, linked decisions, baseline code, and `../plan-change/PLAN-TEMPLATE.md` (plus `../plan-change/UI-SPEC.md` for UI work). Do not require an implementation diff.
-- **Implementation:** assess the actual changes against the accepted plan/requirements. If no plan was required, use the request/issue; do not invent a missing-plan defect for small changes.
-- **Both:** report each mode separately. Plan readiness never proves implementation correctness.
+When the host supports subagents, run **Spec** and **Standards** as two parallel fresh-context subagents, each given the diff commands, commit list, and its own sources. Report them side by side under their own headings; **never merge or rerank** across axes. Without subagents, do Spec fully, then Standards.
 
-### Scope and baseline
+### Spec — behavioral correctness
 
-Report: requested scope, baseline (commit/branch/merge-base), reviewed head, uncommitted changes when accessible, relevant files, exclusions. Honor the user's baseline; otherwise choose a sensible one and state it. Expand beyond changed lines only along relevant dependency/data/control paths.
+Missing or partial requirements, behavior nobody asked for, contracts that look implemented but are wrong, regressions. Derive **invariants** (safety, ordering, data integrity, compatibility, liveness) as *given → operation → required outcome* and try to falsify each with realistic counterexamples: boundaries, duplicates, retries, races, stale async, unauthorized callers, rollback. Label unverified ideas as hypotheses. Quote the spec line for each finding.
 
-### Authority order
+### Standards — repo rules and maintainability
 
-1. Explicit user instructions and accepted plan/decisions.
-2. Originating issue/spec and acceptance criteria.
-3. Repo product docs (`README`, `docs/`, ADRs).
-4. Engineering rules (`AGENTS.md`, CONTRIBUTING, etc.).
-5. Existing behavior/tests and nearby patterns.
+Sources, in order: documented repo standards; [SIMPLICITY.md](../implement-change/SIMPLICITY.md); the language packs for languages in the diff only (`setup-guardrails/languages/<language>.md` and `boundaries.md` when the diff crosses languages); the smell baseline. Skip anything tooling already enforces.
 
-Flag contradictions between higher authority and safety. If there is no usable spec, mark requirements coverage unknown and ask only decisions that affect the verdict.
+- **BLOCKING:** any loosened strictness config (tsconfig, linter, clippy, mypy, warning flags) or a new suppression without a reason (`@ts-ignore`, bare `eslint-disable`, `# type: ignore` without a code, bare `# noqa`, `#[allow(`, `NOLINT` without a check, `.only(`, `.skip(`).
+- **IMPORTANT by default:** new surface that should have been reuse/extend/delete (north star, rule 1); speculative structure (rule 1); normal flow not followable top-to-bottom (rule 2); code shortened to save tokens (rule 7); missed reuse of non-trivial logic, naming the existing symbol (rule 9); a bug fix that handles only the triggering value (rule 10; Spec when a sibling input still fails).
+- **OPTIONAL:** other contract rules unless a comprehension or correctness cost is shown.
 
-## 2. Three independent axes
+**Smell baseline (Fowler), judgement calls only.** A documented repo standard always overrides it; label each "possible …" and quote the hunk: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
 
-Keep findings on their **primary** axis; do not duplicate.
+Use [DEEP-MODULES.md](../plan-change/DEEP-MODULES.md) vocabulary for structure: shallow modules, hypothetical seams, pass-throughs that fail the deletion test.
 
-### A. Specification and behavioral correctness
+### Evidence labels
 
-Check missing/partial requirements, conflicting decisions, inaccurate contracts, unintended side effects, regressions.
+For **critical** requirements and invariants (required at L2–L3):
 
-Derive testable **invariants** where useful (safety, state/ordering, data integrity, interface/compatibility, progress/liveness): **given → operation → required outcome**. Attempt to falsify with realistic counterexamples (boundaries, duplicates, retries, races, stale async, unauthorized callers, rollback). Label unverified assumptions as hypotheses; report unverified risks separately from confirmed defects.
-
-### B. Repository standards and human maintainability
-
-Cite actual documented rules. Assess behavioral home, navigation cost, cohesion, pass-through layers, state ownership, change amplification, unjustified abstraction. Use code smells as investigation prompts, never automatic violations — report only when you can show comprehension/correctness/change cost and the smallest fix.
-
-Check code and planned code against the Code Simplicity Contract ([SIMPLICITY.md](../implement-change/SIMPLICITY.md)) and cite the rule (`F-04 IMPORTANT · Standards · Simplicity rule 2`). A finding must name the location, the rule, and where a fresh reader stalls or what breaks; taste alone is not a finding. Default severities:
-
-- **IMPORTANT:** new surface that should have been reuse/extend/delete (SIMPLICITY north star + rule 1); speculative structure (rule 1); normal flow not followable top-to-bottom from the diff and the unchanged code it touches (rule 2); code or names shortened to save tokens (rule 7); **missed reuse** of business or non-trivial logic that already exists with the same meaning — name the existing symbol/path (rule 9); a bug fix that handles only the triggering value, not the root-cause class (rule 10 — tag Spec when you can name a sibling input that still fails).
-- **OPTIONAL:** everything else in the contract (rules 3–6, 8, rule 10 outside bug fixes, incidental-syntax duplication, inlined values); raise to IMPORTANT only with a demonstrated comprehension or correctness cost.
-
-### C. Verification evidence and confidence
-
-Ledger labels for **critical** requirements/invariants:
-
-- **PROVEN** — machine-checked proof + assumptions + artifact/revision.
-- **TESTED** — supplied check result at a relevant revision for a specified scenario.
+- **PROVEN** — machine-checked proof with assumptions and revision.
+- **TESTED** — a supplied check result at a relevant revision for a stated scenario.
 - **STATICALLY SUPPORTED** — inspection supports it under listed assumptions.
-- **VIOLATED** — concrete reachable counterexample.
-- **UNKNOWN** — missing/contradictory/not assessable.
+- **VIOLATED** — a concrete reachable counterexample.
+- **UNKNOWN** — missing, contradictory, or not assessable.
 
-These are evidence labels, not overall correctness. **UNKNOWN is not a terminal state for a critical invariant:** name the verification that resolves it, or record the engineer's explicit risk acceptance. Propose proportionate proof obligations for high-risk logic; their execution belongs to a separate verification phase.
+UNKNOWN is not terminal for a critical invariant: name the verification that resolves it, or record the engineer's explicit risk acceptance.
 
-## 3. Depth proportional to risk
+## 3. Depth by risk
 
-- **L0:** requested behavior, obvious regression, local standards — short.
-- **L1:** changed behavior, failure paths, notable invariants, affected tests.
-- **L2:** state/concurrency/failure sequences, compatibility, security, critical ledger.
-- **L3:** cross-boundary ownership, migration/rollout/rollback, unresolved proof obligations.
+L0 short; L1 changed behavior, failure paths, affected tests; L2 state, concurrency, compatibility, security, the evidence ledger; L3 cross-boundary ownership, migration, rollout, rollback. Escalate by risk (auth, payments, deletion, migrations, distributed state), not file count.
 
-Escalate by risk (auth, payments, deletion, migrations, distributed state), not file count.
+## 4. Plan mode
 
-## 4. Plan mode — decision-complete?
+Walk implementation mentally without executing: trace each requirement to decisions, steps and checks; verify every path, symbol, command and anchor against the baseline (a wrong reference is IMPORTANT · Spec); walk one success path and each material failure path; reject consequential `TODO`/"handle errors" gaps; check each step has one check and the test seams note what they catch and miss; recommendations are not answers. UI: open every design reference and compare it with the plan's visual spec (`UI-SPEC.md`).
 
-Mentally walk implementation without executing:
+**Verdict:** `READY` only with no BLOCKING/IMPORTANT findings and settled decisions; else `NOT READY` with the minimum missing choice or evidence.
 
-1. Trace each requirement → decisions, edits, samples, steps, checks; flag gaps/conflicts.
-2. Verify every existing path, symbol, and command against the baseline, and that each anchor matches its file exactly once; third-party APIs must cite the installed version and where the signature was read. A wrong or unverifiable reference is IMPORTANT · Spec.
-3. Walk one success path and each material failure/timing/retry path.
-4. Reject consequential `TODO`/`...`/"handle errors" gaps in snippets.
-5. Part B, with Part A §1 and the IDs it cites, must be executable alone: dependency-ordered steps, each with anchor, edit, and check, leaving no decision beyond syntax to the implementer.
-6. Apply all three axes to design and planned evidence (lifecycle, security, rollout).
-7. Question provenance: recommendations ≠ answers; unresolved technical facts stay open; records on disk.
-8. Challenge critical invariants with concrete scenario traces.
-9. **UI work:** open every design reference yourself and compare it with the plan's visual specification (see `../plan-change/UI-SPEC.md`). A plan that says only "follow the mockup" or "reuse the designs' type scale" is IMPORTANT · Spec: list the missing tokens, shared regions, per-screen sections, copy, absent elements, unsupported design elements, and the side-by-side acceptance check. Contradictions between plan text and the reference (fonts, labels, content) are findings.
+## 5. Implementation mode
 
-**Verdict:** `READY` only with no BLOCKING/IMPORTANT findings and settled decisions. Else `NOT READY` with the minimum missing choice/correction/evidence. Send product decisions back to `plan-change`.
+Compare the diff with the plan and standards; flag unapproved deviations and imports or APIs absent from the repo. Trace entry → owner → consumers → boundaries. Attempt falsifying scenarios for each critical invariant. Inspect tests (implementation-coupled or tautological tests are IMPORTANT) and the supplied check output; note revision mismatches. UI with no visual evidence: fidelity is UNKNOWN.
 
-## 5. Implementation mode — does the diff satisfy the contract?
+No check output supplied → **STATIC REVIEW COMPLETE — VERIFICATION PENDING**, never a pass.
 
-1. Compare scoped diff to requirements, plan, decisions, standards; call out unapproved deviations, imports or APIs absent from the repository or installed packages, and silenced checks (new `any`, ignore/disable comments, skipped or weakened tests).
-2. Trace entry → owner → consumers → boundaries → results.
-3. Enumerate critical invariants; attempt falsifying scenarios against real guards.
-4. Inspect tests and supplied verification logs; note revision mismatches. For UI changes, compare the built output (screenshot or description supplied by verification) with the references; no visual evidence means fidelity is UNKNOWN, not passed.
-5. Assess maintainability and the Simplicity Contract from demonstrated costs.
-6. Established defects in findings; hypotheses/needed checks under residual risk.
+## 6. Output
 
-Missing execution evidence → **STATIC REVIEW COMPLETE — VERIFICATION PENDING**, not a pass claim.
+Write each finding with [FINDING-TEMPLATE.md](FINDING-TEMPLATE.md).
 
-## 6. Findings format
-
-Before writing a finding: introduced or materially affected by this change? Evidence + realistic impact? Actionable, non-duplicative, in scope?
-
-Severities: **BLOCKING** (security/correctness/data-loss or plan contradictions that block safe implementation) · **IMPORTANT** (substantial gap likely to cause defects, or a §2B Simplicity default) · **OPTIONAL** (low-risk refinement; omit nitpicks). Missing verification alone is normally a confidence limit, not BLOCKING.
-
-Each finding:
-
-- **ID / severity / axis** (e.g. `F-01 BLOCKING · Spec`)
-- **Location** — path/symbol or plan section; cite requirement/rule
-- **Evidence** — code, diff, doc, or supplied log
-- **Counterexample / impact** — concrete input/sequence (preconditions → trigger → path → expected vs actual); maintenance cost when standards-related
-- **Smallest fix**
-- **Verification** — regression scenario or evidence for the execution phase
-
-Say **No actionable findings** when appropriate.
-
-## 7. Output contract
-
-1. **Scope** — mode, baseline/head, spec/standards sources, access limits.
-2. **Verdict** — plan `READY`/`NOT READY`; implementation `STATIC REVIEW COMPLETE`/`INCOMPLETE` (+ `VERIFICATION PENDING` when relevant). Not runtime certification.
-3. **Findings** — severity-ordered; tagged Spec / Standards / Evidence.
-4. **Invariant / counterexample summary** — critical properties with evidence labels; **required for L2–L3**. Omit for trivial work with no material invariants.
-5. **Human navigation and cohesion** — behavioral home and essential path, or `No material concern`.
-6. **Verification and residual risk** — attributed results, missing checks, next steps.
-
-Success = accurate useful judgment — not a long report or criticism quota.
-
-## Prerequisites
-
-- Plan mode: saved plan + baseline access. Implementation mode: scoped diff + accepted plan/requirements + supplied verification evidence when available.
-
-## Limitations
-
-- Documentation only — never execute checks, install, or edit source/tests/config/plan.
-- Suggested patches are inert review text; fixing is a phase transition to `implement-change` or `plan-change`.
-- Missing runtime evidence → confidence limit, not a silent pass.
-
-## Troubleshooting
-
-| Failure | Action |
-|---------|--------|
-| No usable spec | Mark coverage UNKNOWN; ask only decisions that change the verdict |
-| Author wants fixes mid-review | Stop review; hand off to implement/plan with finding IDs |
-| Unnecessary new layers | IMPORTANT · Standards · Simplicity north star / rule 1 — name the smaller shape |
-| Verification logs missing | Verdict STATIC REVIEW COMPLETE — VERIFICATION PENDING |
+1. **Scope:** mode, base and head SHA, commits, spec and standards sources, access limits.
+2. **Verdict:** plan `READY`/`NOT READY`; implementation `STATIC REVIEW COMPLETE`/`INCOMPLETE` (+ `VERIFICATION PENDING`).
+3. **## Spec** findings, then **## Standards** findings, each severity-ordered within its axis.
+4. **Evidence ledger** for critical invariants (L2–L3).
+5. **Behavioral home and essential path**, or `No material concern`.
+6. **Residual risk:** missing checks and next steps. One-line summary: findings per axis and the worst within each.
 
 ## Examples
 
-- **Use:** "Review this PR against the accepted plan." / "Is this plan READY?"
-- **Do not use:** "Fix the findings" while still in review → `implement-change`; greenfield design → `plan-change`.
+- **Use:** "Review this branch since `main`." / "Is this L3 plan READY?"
+- **Do not use:** "Fix the findings" → `implement-change`; greenfield design → `plan-change`.

@@ -2,11 +2,11 @@
 name: implement-change
 description: >-
   Use during implementation, not planning-only or review-only work. Builds
-  accepted changes with least code, one behavioral home, and verified results.
-  Do not use for planning or review-only passes.
+  accepted changes test-first with least code, one behavioral home, and a
+  passing check command.
 metadata:
   author: Razvan Tomgea
-  version: "1.0.0"
+  version: "2.0.0"
   tags: engineering, implementation, simplicity
 ---
 
@@ -14,119 +14,75 @@ metadata:
 
 ## Purpose
 
-Ship the accepted change with the **least code** that stays correct, verifiable, and readable by a human who did not see this chat. Prefer reuse and deletion over new surface. Follow [SIMPLICITY.md](SIMPLICITY.md). If using Claude (house): single-file / single-file context → **Haiku 5.5** **`low`** / **`medium`**; otherwise **Sonnet 5.5** **`medium`**. Raise effort before switching models. (Blog: well-scoped coding → Sonnet; Haiku → short prompts / simplest high-volume, not judgment-heavy multi-file edits.)
-
-Produce correct, verifiable, human-readable software with the fewest necessary concepts. Follow the accepted plan and repository conventions. **Save tokens by removing repetition and irrelevant work, never by hiding uncertainty, skipping required checks, or making code cryptic.**
+Ship the accepted change with the **least code** that stays correct, verifiable, and readable by a human who did not see this chat. Follow [SIMPLICITY.md](SIMPLICITY.md), the single code contract `review-change` enforces. Save tokens by cutting repetition, never by hiding uncertainty, skipping checks, or making code cryptic.
 
 ## 0. Operating contract
 
-- **Plan is the contract.** For **L1**, the agreed **inline plan** in chat is the contract. For **L2–L3**, read the accepted plan **from disk** — not from a chat summary — and confirm its recorded review and acceptance. Execute its Part B (Do) with Part A §1 (scope, preserve, risks) in view; read the rest of Part A only for the IDs a step cites. Trivial L0 retains implement → verify.
-- **Verify, don't guess.** Confirm paths, symbols, dependencies, and contracts before editing. Import only modules the repository or its manifest already provides, and call third-party APIs only as their installed version defines them. Pseudocode is intent, not paste-ready code. If the repository contradicts the plan, follow the plan's stop conditions.
-- **Preserve scope.** Do not silently change product behavior, public contracts, state ownership, error policy, or rollout. Material gaps → return to `plan-change`. Continue independent safe work if possible.
-- **Respect `AGENTS.md`.** Do not use token savings to bypass permissions or verification.
-- **Implement; don't re-plan by default.** Ask only when a missing consequential choice blocks the step.
+- **The plan is the contract.** L1: the inline plan in chat. L2–L3: the accepted plan **read from disk**, with its acceptance recorded. L0: implement → check.
+- **Verify, don't guess** (`AGENTS.md`). Import only what the repo or its manifest provides; call third-party APIs as their installed version defines them. If the repo contradicts the plan, follow its stop conditions.
+- **Preserve scope.** Don't silently change product behavior, public contracts, state ownership, error policy, or rollout. Material gaps → `plan-change`.
+- **Implement; don't re-plan.** Ask only when a missing consequential choice blocks the step.
 
-## 1. Efficient context acquisition
+## 1. Context
 
-1. Read the plan (inline or on disk) once. For a saved plan, run its preflight (Part B §5) before the first edit: anchors match once, commands exist, dependency versions match, pre-existing failures recorded. Extract a compact working map: **step, behavioral home, paths, contract/invariants, checks, risks**. Don't echo the entire plan.
-2. Inspect the owner, direct callers, interfaces, existing tests, and necessary boundaries. Discover names before opening unrelated directories.
-3. Prefer targeted reads, relevant diffs, and bounded search. Expand only when a dependency, failure path, or unexpected result justifies it.
-4. Reuse facts already inspected. Re-read after edits or conflicting evidence.
-5. Inspect tool errors and the smallest useful failing output first.
+1. Read the plan once. For a full template plan, run its preflight (Part B §5) before the first edit. Keep a compact map: step, home, paths, seams, checks.
+2. Inspect the owner, direct callers, interfaces, existing tests at the agreed seams. Targeted reads; expand only when evidence justifies it.
+3. Read complete functions when snippets would hide control flow or side effects.
 
-**Never optimize away necessary context.** Read complete relevant functions when snippets would hide control flow or side effects.
+## 2. TDD loop (one vertical slice per cycle)
 
-## 2. Small, coherent implementation loop
+For each plan step:
 
-For each accepted plan step:
+1. **Locate** the edit point; before adding a non-trivial function, type, or constant, run the reuse scan (SIMPLICITY rule 9).
+2. **Red:** write one test at an agreed seam that fails for the right reason. Run it and see it fail.
+3. **Green:** write only enough code to pass it. No anticipated features.
+4. **Repeat** for the next behavior in the step, then run the step's check and record the result against the step.
 
-1. **Locate** — confirm code and edit point; before adding a non-trivial function, type, or constant, run the reuse scan (SIMPLICITY rule 9).
-2. **Change** — smallest coherent behavior, including required failure/edge cases.
-3. **Check** — narrowest relevant authorized check; record why if deferred.
-4. **Update** — mark step, evidence, and any deviation against its step ID; never claim success from an unrun check.
-5. **Continue** — escalate unexpected architecture/behavior/contract changes to the plan.
+Tests go only at the seams the plan agreed. A new seam is a plan change: ask.
 
-If a check fails, establish the cause before another change. Never weaken tests or silence checks (`any`, unchecked casts, ignore/disable comments, skipped tests) to make an implementation pass; fix the cause or report it.
+Reject these anti-patterns:
+
+- **Implementation-coupled tests:** mocking internals, testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
+- **Tautological tests:** the expected value is computed the same way the code computes it. Expected values come from an independent source: a literal, a worked example, the spec.
+- **Horizontal slicing:** all tests first, then all the code. One test → one implementation → repeat.
+
+Refactoring belongs to review (`review-change`), not to the red→green loop. When TDD is impractical for a step (pure config, generated code), say why and name the check that covers it.
+
+If a check fails unexpectedly, establish the cause before another change (`diagnose-bug` if stuck). Never weaken a test, loosen a strictness config, or add a suppression to make it pass.
 
 ## 3. One obvious behavioral home
 
-Existing repository conventions win; apply this guidance where no pattern exists. Before writing code, read [SIMPLICITY.md](SIMPLICITY.md) — the Code Simplicity Contract `review-change` enforces, including the reuse scan (rule 9).
+Existing conventions win. Keep a feature's rules, invariants, validation, transitions and failures close when cohesive. Extend an existing owner with a small public API; new code starts in its simplest form (rule 1). Every new file must repay its navigation cost. No god managers, pass-through adapters, or unrelated refactors.
 
-- Keep feature rules, invariants, validation, transitions, orchestration, and feature-specific failures close when cohesive.
-- Prefer extending an existing owner with a small public API; new code starts in the simplest form (rule 1).
-- Keep local pure calculations as private helpers. Don't spawn `Service → Helper → Utils → Strategy` chains without distinct responsibilities.
-- Every new file must repay navigation cost through a real concern.
-- Avoid god managers, pass-through adapters, and unrelated refactors. Never compress production code or erase comments to save response tokens (rule 7).
+Framework adapters handle UI, transport, scheduling, or lifecycle; one explicit state owner with reliable observation and cleanup.
 
-### Framework integration
+## 4. Communication
 
-Adapters focus on UI, transport, scheduling, or lifecycle. One explicit state owner with reliable observation/cleanup. In React, hooks may own UI state; external owners need correct subscriptions and stable snapshots.
-
-## 4. Token-efficient communication
-
-**Technical substance stays; ceremony goes.** Terse for routine progress; full sentences for design decisions, risks, irreversible actions, security, and merge-relevant facts.
+Terse for routine progress; full sentences for design decisions, risks, irreversible actions, and security. Durable artifacts (code, tests, commits) stay fully readable (SIMPLICITY rule 7).
 
 | Kind | Example |
 |------|---------|
-| Terse (routine) | "Step S-03 done. `SearchManager.search` sequence guard in place. Next: wire hook." |
-| Full (irreversible/security) | "This migration drops column `legacy_token`. Existing rows cannot be restored from backup automatically. Confirm before I run it." |
+| Terse | "S-03 done. `SearchManager.search` sequence guard green. Next: wire hook." |
+| Full | "This migration drops `legacy_token`. Rows cannot be restored automatically. Confirm before I run it." |
 
-- Answer/result first. Speak on phase changes, blockers, meaningful discoveries, outcomes — not every tool call.
-- Smallest sufficient payload: changed lines + a little context; link paths; never ambiguously abbreviate code, commands, or errors.
-- Durable artifacts (code, tests, commits, handoff docs) stay at full readability even when chat is terse (SIMPLICITY rule 7).
+## 5. Self-review before done
 
-## 5. Risk-based verification
+1. **Behavior** matches the plan, invariants, failure paths, recorded deviations?
+2. **Navigation:** one obvious home; can a fresh reader follow the normal flow top-to-bottom (rule 2)?
+3. **State:** source of truth, lifetime, concurrency, cleanup?
+4. **Simplicity:** can any added file, wrapper, or option be removed without loss?
+5. **Reuse:** each non-trivial new symbol searched (rule 9); no inlined domain values the repo externalizes (rule 10)?
+6. **Scope:** unrelated files intact; no new suppressions or loosened configs?
 
-Use targeted checks per increment and the **relevant complete verification** before done. Prefer established repo commands; follow `AGENTS.md` execution permissions.
+## 6. Done
 
-- **Trivial/local:** focused test or type/lint as applicable.
-- **Behavioral/stateful:** unit/integration + negative cases, transitions, regressions.
-- **Cross-boundary/high-risk:** security, concurrency, persistence, payment, migration, public contract, E2E/build as appropriate.
+Done means the repo's check command passes and its output is shown (`AGENTS.md#Evidence and done`). Report:
 
-Never skip a necessary check solely to reduce tokens. For each important invariant, report evidence with the shared labels from `review-change`: **TESTED**, **STATICALLY SUPPORTED**, or **UNKNOWN** (with reason and outstanding command). Attribute results to phase and revision. Stale evidence is not a pass.
-
-## 6. Mandatory self-review before handoff
-
-1. **Behavior** — matches accepted spec, invariants, failure paths, recorded deviations?
-2. **Navigation** — one obvious primary home; short entry → boundary trace?
-3. **Cohesion** — related decisions not fragmented; owner not absorbing unrelated domains?
-4. **State** — source of truth, lifetime, notifications, concurrency, cleanup?
-5. **Simplicity** — can an added file/wrapper/option be removed without loss? Can someone who has not seen this conversation follow the normal flow top-to-bottom from the diff and the unchanged code it touches, without guessing intent (rule 2)? Simplify the specific hop where a fresh reader would stall.
-6. **Reuse** — each non-trivial new symbol searched for an existing equivalent (rule 9); no domain values inlined that the repo already externalizes (rule 10)?
-7. **Scope** — unrelated files/boundaries intact; names match conventions?
-8. **Verification** — which checks passed/failed/not run at this revision?
-
-This self-review does not replace independent `review-change` when required.
-
-## 7. Concise, evidence-backed completion
-
-- **Changed:** primary behavioral home + one-line normal flow; other files when not obvious.
-- **Why:** material design choices or plan deviations.
-- **Reuse:** for non-trivial new symbols, called/extended existing vs created new and where you searched (rule 9).
-- **Verified:** exact checks and results with evidence labels; distinguish checks performed here from supplied evidence.
-- **Remaining:** risks, blockers, checks not run with reasons.
-
-Update plan-step status. `engineering-handoff` consolidates ownership after review.
-
-## Prerequisites
-
-- Accepted plan (inline L1 or on-disk L2–L3) or an L0 request with clear scope.
-- Permission to run the verification commands the plan/repo requires.
-
-## Limitations
-
-- Do not re-plan or expand architecture without returning to `plan-change`.
-- Do not weaken tests or silence checks to make a change pass.
-- Chat terseness must never make production code cryptic (SIMPLICITY rule 7).
-
-## Troubleshooting
-
-| Failure | Action |
-|---------|--------|
-| Plan conflict with repo | Follow plan stop conditions; escalate to `plan-change` |
-| Check fails after edit | Establish cause before another change; use `diagnose-bug` if stuck |
-| Missing consequential choice | Ask once; do not invent product behavior |
-| Speculative new files/layers | Delete them; extend the existing owner (SIMPLICITY rules 1, 8–9) |
+- **Changed:** behavioral home + one-line normal flow.
+- **Why:** material choices or plan deviations.
+- **Reuse:** "called `X`", "extended `X`", or "new — searched <paths>".
+- **Verified:** the check command and its output, with evidence labels for important invariants.
+- **Remaining:** risks and anything not run, with reasons.
 
 ## Examples
 

@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Map what already exists so later work writes **less new code** and reuses the right home. If using Claude: **Opus 5.5**, effort **`high`** / **`xhigh`**. No implementation.
+Map what already exists so later work writes **less new code** and reuses the right home. No implementation.
 
 Purpose: prevent coding before understanding what is already there.
 

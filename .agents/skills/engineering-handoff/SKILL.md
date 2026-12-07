@@ -14,7 +14,9 @@ metadata:
 
 ## Purpose
 
-Transfer ownership: the engineer can find, explain, and change the feature without the chat — including **why this shape is the least code that stays readable**. If using Claude: **Opus 5.5**, effort **`high`** / **`xhigh`** (teaching/ownership); keep implementation quiz on the shipped code.
+Transfer ownership: the engineer can find, explain, and change the feature without the chat — including **why this shape is the least code that stays readable**.
+
+**When:** required at L2 only for risk domains (auth, payments, security, migrations, data loss, infra, money-moving APIs); always at L3 (`AGENTS.md#Workflow`). Otherwise only when the engineer asks.
 
 The engineer must be able to **find and understand the feature later without reopening the AI chat**. Explain real implementation from code, not an invented architectural narrative. Do not teach syntax or enumerate every line.
 
@@ -56,7 +58,7 @@ For trivial local changes, skip this process. For substantial architectural work
 
 ## Prerequisites
 
-- Implementation largely done; review findings resolved or accepted for L2+.
+- Implementation done and check passing; review findings resolved or accepted.
 
 ## Limitations
 

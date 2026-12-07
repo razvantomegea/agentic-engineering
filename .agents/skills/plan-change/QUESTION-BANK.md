@@ -2,34 +2,30 @@
 
 Use this as a coverage guide, not a questionnaire to dump verbatim. Inspect the repository first, specialize questions to the actual change, and ask every relevant unresolved choice. There is no fixed question or round limit. Do not ask already answered questions or irrelevant hypotheticals to inflate the count.
 
-Inspection is read-only and static (see `SKILL.md` / `AGENTS.md` Phase boundary). Questions about execution-dependent facts must request existing evidence or define an investigation for a separate phase.
+Inspection is read-only (`AGENTS.md#Phase boundary`).
 
-## Question format and round discipline
+## Round format
 
-For each question provide:
+The **frontier** is every question whose prerequisites are already settled. Ask the whole frontier in one round; a question that depends on another still open this round waits for the next. Order by downstream impact (behavior, ownership, contracts before polish).
 
-1. **ID and topic:** Q-01, with prerequisite question IDs if any.
-2. **Scenario/evidence:** concrete actor, action, input, timing, and observed repository behavior (path + symbol), or clearly labeled unknown.
-3. **Decision:** one explicit question about expected behavior or a tradeoff.
-4. **Options:** viable choices, with a concrete consequence for each; allow another answer.
-5. **Recommendation:** selected option, why it fits this system, and its cost.
-6. **Impact:** requirement, file, API, state transition, test, or rollout step affected.
+```text
+❓ Q1 — <title>: <concrete scenario: actor, action, input, timing, observed path#symbol>. Options with one consequence each.
 
-**Bad:** "Any edge cases?"  
-**Good:** "If save times out after the server may have committed, should retry reuse an operation ID (no duplicates, needs server support) or create a new one (simpler, allows duplicates)? I recommend reuse if duplicates are unacceptable."
+➡️ <recommended answer, worded so "yes" accepts it, plus its cost>
+```
 
-Round discipline:
+Facts are the agent's job: look them up (a fresh-context subagent when the host has one); never ask the engineer to locate code. Decisions are the human's: put each to them and wait. A recommendation or silence is not an answer.
 
-- Order the frontier by **downstream impact** (behavior/ownership/contracts before polish).
-- Ask at most **5 questions per round**.
-- When a question needs context the engineer may lack, add a short mental-model primer first.
-- Put prose context in the message; use short option labels in the host's structured question tool when available.
+**Bad:** "Any edge cases?"
+**Good:** see the example below.
 
-After each round, record answers and reasons, update the draft, and expose newly unlocked questions. Track each item as answered, delegated-and-resolved, repository-verified, open, or not applicable with a reason. Do not treat suggestions as accepted answers.
+After each round, record answers and reasons, update the draft, and recompute the frontier. Track each item as answered, repository-verified, open, or not applicable with a reason. Done when the frontier is empty and the engineer confirms shared understanding.
 
 Example (illustrative names; replace with inspected paths):
 
-> **Q-07 — Retrying a save after a timeout.** The server may have saved the record even though the browser received no response. If the user presses Save again, should it retry the same operation or create a new one? A: reuse an operation ID, preventing duplicates but requiring server support. B: create a new operation, simpler but allowing duplicates. I recommend A if duplicate records are unacceptable. This determines the save contract, retry state in the feature owner, and a test that simulates a committed request with a lost response. Is duplicate prevention required, and should changing the form start a new operation?
+> ❓ **Q7 — Retrying a save after a timeout.** The server may have saved the record even though the browser received no response. If the user presses Save again, should it retry the same operation or create a new one? A: reuse an operation ID, preventing duplicates but requiring server support. B: create a new operation, simpler but allowing duplicates. This determines the save contract, retry state in the feature owner, and a test that simulates a committed request with a lost response. 
+>
+> ➡️ Reuse the operation ID (A); duplicates are unacceptable for this form, and changing the form starts a new operation.
 
 ## 1. Outcome, scope, and actors
 
