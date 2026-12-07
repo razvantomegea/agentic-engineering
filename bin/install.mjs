@@ -33,6 +33,7 @@ const CORE_SKILLS = [
   'audit-agent-setup',
   'retro',
   'setup-guardrails',
+  'typescript-standard',
 ];
 
 const EXTRA_SKILLS = [

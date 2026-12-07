@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "defaultBranch": "main" },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": ["**", "!**/.agents", "!**/.claude", "!**/.codex", "!**/.cursor", "!**/dist", "!**/coverage"]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } },
+  "plugins": ["./biome-plugins/no-async-foreach.grit"],
+  "linter": {
+    "enabled": true,
+    "domains": { "test": "recommended" },
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noTsIgnore": "error",
+        "noFocusedTests": "error",
+        "noSkippedTests": "error",
+        "noDeprecatedImports": "error",
+        "noUnnecessaryConditions": "error",
+        "noConsole": "warn"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "noProcessEnv": "error",
+        "noDefaultExport": "error",
+        "noNamespace": "error",
+        "noEnum": "error",
+        "useImportType": "error",
+        "useThrowOnlyError": "error",
+        "useFilenamingConvention": { "level": "error", "options": { "filenameCases": ["kebab-case"], "requireAscii": true } }
+      },
+      "complexity": {
+        "useLiteralKeys": "off",
+        "noExcessiveCognitiveComplexity": { "level": "warn", "options": { "maxAllowedComplexity": 15 } }
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useExhaustiveSwitchCases": "error",
+        "useAwaitThenable": "error",
+        "noUnsafeReturn": "error",
+        "noBaseToString": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/env.ts", "**/*.config.ts", "**/*.config.mts", "**/*.config.mjs"],
+      "linter": { "rules": { "style": { "noProcessEnv": "off", "noDefaultExport": "off" } } }
+    },
+    {
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    }
+  ]
+}

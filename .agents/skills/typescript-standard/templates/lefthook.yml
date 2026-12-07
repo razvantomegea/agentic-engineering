@@ -1,0 +1,17 @@
+# Guardrails: managed by the typescript-standard skill. Only a human edits this file.
+# Install once per clone: pnpm exec lefthook install (the "prepare" script does it).
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: biome
+      glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json,jsonc,css,graphql}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
+    - name: dead-code-and-boundaries
+      run: pnpm exec fallow audit --staged --quiet
+
+pre-push:
+  jobs:
+    - name: check
+      run: pnpm check

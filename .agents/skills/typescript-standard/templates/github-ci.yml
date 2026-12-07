@@ -1,0 +1,41 @@
+# Guardrails: managed by the typescript-standard skill. Only a human edits this file.
+# Other CI systems: run the same steps. The contract is `pnpm install --frozen-lockfile && pnpm check`.
+# Pin actions to their current major versions (Dependabot keeps them updated).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # fallow audit compares against the merge base
+      - uses: pnpm/action-setup@v6 # reads "packageManager" from package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+        env:
+          FALLOW_AUDIT_BASE: origin/${{ github.base_ref || 'main' }}
+      - run: pnpm run --if-present build
+
+  security:
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v6
+      - run: semgrep scan --error --config p/typescript --config p/owasp-top-ten --config p/secrets

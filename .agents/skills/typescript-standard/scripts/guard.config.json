@@ -1,0 +1,219 @@
+{
+  "$comment": "Rules for guard.mjs. Remove or edit an entry to relax it for this repo. Only a human edits this file.",
+  "shell": [
+    {
+      "id": "git-push",
+      "pattern": "\\bgit\\s+push\\b",
+      "reason": "Pushing is a human decision. Commit locally and ask the human to push."
+    },
+    {
+      "id": "git-force",
+      "pattern": "\\bgit\\b[^\\n;&|]*\\s(--force(-with-lease)?|-f)\\b",
+      "reason": "Force operations rewrite shared history."
+    },
+    {
+      "id": "git-reset-hard",
+      "pattern": "\\bgit\\s+reset\\b[^\\n;&|]*--hard",
+      "reason": "Discards uncommitted work."
+    },
+    {
+      "id": "git-clean",
+      "pattern": "\\bgit\\s+clean\\b[^\\n;&|]*-[a-zA-Z]*[fdx]",
+      "reason": "Deletes untracked files."
+    },
+    {
+      "id": "git-branch-delete",
+      "pattern": "\\bgit\\s+branch\\b[^\\n;&|]*\\s-D\\b",
+      "reason": "Force-deletes a branch."
+    },
+    {
+      "id": "git-discard-all",
+      "pattern": "\\bgit\\s+(checkout|restore)\\b[^\\n;&|]*\\s(--\\s+)?\\.(\\s|$)",
+      "reason": "Discards all working-tree changes."
+    },
+    {
+      "id": "git-stash-clear",
+      "pattern": "\\bgit\\s+stash\\s+(clear|drop)\\b",
+      "reason": "Deletes stashed work."
+    },
+    {
+      "id": "hook-bypass",
+      "pattern": "(--no-verify\\b|\\bLEFTHOOK(_EXCLUDE)?=|\\bHUSKY=0\\b|\\bSKIP=|core\\.hooksPath|\\blefthook\\s+uninstall\\b|\\bfallow\\s+hooks\\s+uninstall\\b)",
+      "reason": "Bypasses or removes the repo's guardrails."
+    },
+    {
+      "id": "publish",
+      "pattern": "\\b(npm|pnpm|bun)\\s+publish\\b|\\byarn(\\s+npm)?\\s+publish\\b|\\bcargo\\s+publish\\b|\\btwine\\s+upload\\b|\\b(uv|poetry)\\s+publish\\b|\\bdocker\\s+push\\b|\\bgh\\s+release\\s+create\\b",
+      "reason": "Publishing is a human decision."
+    },
+    {
+      "id": "deploy",
+      "pattern": "\\bterraform\\s+(apply|destroy)\\b|\\bkubectl\\s+(apply|delete)\\b|\\bwrangler\\s+(deploy|publish)\\b|\\bvercel\\b[^\\n;&|]*--prod\\b|\\bfly(ctl)?\\s+deploy\\b|\\bpulumi\\s+(up|destroy)\\b",
+      "reason": "Deploys and infra changes are a human decision."
+    },
+    {
+      "id": "db-migrate",
+      "pattern": "\\bdrizzle-kit\\s+(migrate|push|drop)\\b|\\bprisma\\s+(migrate\\s+(deploy|reset|dev)|db\\s+push)\\b|\\bknex\\s+migrate:(latest|rollback)\\b|\\btypeorm\\b[^\\n;&|]*migration:(run|revert)\\b|\\balembic\\s+(upgrade|downgrade)\\b|\\bsqlx\\s+migrate\\s+run\\b|\\bdiesel\\s+migration\\s+(run|redo|revert)\\b|\\bdropdb\\b|\\bDROP\\s+(TABLE|DATABASE|SCHEMA)\\b|\\bTRUNCATE\\s+TABLE\\b",
+      "reason": "Applying migrations or dropping data needs the human. Generating a migration file is fine."
+    },
+    {
+      "id": "pipe-to-shell",
+      "pattern": "\\b(curl|wget|iwr|Invoke-WebRequest)\\b[^\\n;&]*\\|\\s*(sh|bash|zsh|pwsh|powershell|iex|Invoke-Expression)\\b",
+      "reason": "Runs remote code without review."
+    },
+    {
+      "id": "dump-env",
+      "pattern": "(^|[;&|]\\s*|\\s)(printenv|env)\\s*($|[;&|>])|\\b(Get-ChildItem|gci|dir|ls)\\s+env:",
+      "reason": "Prints secrets from the environment."
+    },
+    {
+      "id": "read-secret-file",
+      "pattern": "\\b(cat|type|less|more|head|tail|bat|grep|rg|sed|awk|Get-Content|gc|Select-String|cp|copy|scp)\\b[^\\n;&|]*(\\.env(\\.(?!example\\b)[\\w-]+)?\\b(?!\\.example)|\\.pem\\b|\\.key\\b|id_(rsa|ed25519|ecdsa)\\b|\\.aws[\\\\/]credentials|\\.npmrc\\b|\\.pypirc\\b|\\.netrc\\b|\\.docker[\\\\/]config\\.json)",
+      "reason": "Reads a secrets file."
+    }
+  ],
+  "rmRecursiveAllowed": [
+    "node_modules",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    ".turbo",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".open-next",
+    ".wrangler",
+    ".fallow",
+    ".cache",
+    ".vite",
+    ".vitest",
+    "tmp",
+    "target",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache"
+  ],
+  "secretPaths": [
+    "(^|/)\\.env(\\.(?!example$)[^/]+)?$",
+    "\\.(pem|key|p12|pfx)$",
+    "(^|/)id_(rsa|ed25519|ecdsa)$",
+    "(^|/)\\.aws/credentials$",
+    "(^|/)\\.(npmrc|pypirc|netrc)$",
+    "(^|/)\\.docker/config\\.json$"
+  ],
+  "protectedPaths": [
+    "^\\.claude/hooks/",
+    "^\\.claude/settings\\.json$",
+    "^\\.codex/",
+    "^\\.cursor/hooks\\.json$",
+    "^lefthook(-local)?\\.ya?ml$",
+    "^\\.lefthook/",
+    "^\\.husky/",
+    "^\\.github/workflows/",
+    "^\\.gitlab-ci\\.yml$",
+    "^bitbucket-pipelines\\.yml$",
+    "^biome\\.jsonc?$",
+    "^biome-plugins/",
+    "^src/types/reset\\.d\\.ts$",
+    "^\\.oxlintrc\\.json$",
+    "^\\.fallowrc\\.jsonc?$",
+    "^\\.fallow/.*baseline",
+    "(^|/)[^/]*baseline[^/]*\\.json$"
+  ],
+  "loosening": [
+    {
+      "id": "tsconfig-loosen",
+      "files": "(^|/)tsconfig[^/]*\\.json$",
+      "pattern": "\"(strict|strictNullChecks|noImplicitAny|noUncheckedIndexedAccess|exactOptionalPropertyTypes|noImplicitOverride|noImplicitReturns|noFallthroughCasesInSwitch|noPropertyAccessFromIndexSignature|verbatimModuleSyntax|isolatedModules|erasableSyntaxOnly)\"\\s*:\\s*false",
+      "reason": "Turns off a strictness flag."
+    },
+    {
+      "id": "tsconfig-allowjs-checkjs",
+      "files": "(^|/)tsconfig[^/]*\\.json$",
+      "pattern": "\"(skipDefaultLibCheck|suppressImplicitAnyIndexErrors|noStrictGenericChecks)\"\\s*:\\s*true",
+      "reason": "Weakens type checking."
+    }
+  ],
+  "suppressions": [
+    {
+      "id": "ts-ignore",
+      "ext": "ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,svelte,astro",
+      "pattern": "@ts-(ignore|nocheck)\\b",
+      "reason": "Use `// @ts-expect-error -- <why>` on one line, or fix the type."
+    },
+    {
+      "id": "ts-expect-error-no-reason",
+      "ext": "ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,svelte,astro",
+      "pattern": "@ts-expect-error\\s*(\\*/)?\\s*$",
+      "reason": "`@ts-expect-error` needs a reason on the same line."
+    },
+    {
+      "id": "lint-disable-no-reason",
+      "ext": "ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,svelte,astro",
+      "pattern": "(eslint|oxlint)-disable(-next-line|-line)?\\b(?![^\\n]*\\s--\\s+\\S)",
+      "reason": "Lint suppressions need `-- <reason>` and must name the rule."
+    },
+    {
+      "id": "fallow-ignore-no-reason",
+      "ext": "ts,tsx,mts,cts,js,jsx,mjs,cjs,vue,svelte,astro",
+      "pattern": "fallow-ignore-(next-line|file|start)\\b(?![^\\n]*\\s--\\s+\\S)",
+      "reason": "fallow suppressions need `-- <reason>`."
+    },
+    {
+      "id": "biome-ignore-no-reason",
+      "ext": "ts,tsx,mts,cts,js,jsx,mjs,cjs,json,jsonc,css",
+      "pattern": "biome-ignore(-all|-start)?\\s+lint/[\\w/]+\\s*(\\*/)?\\s*$",
+      "reason": "`biome-ignore` needs `: <reason>`."
+    },
+    {
+      "id": "any-cast",
+      "ext": "ts,tsx,mts,cts,vue,svelte,astro",
+      "pattern": "\\bas\\s+any\\b|\\bas\\s+unknown\\s+as\\b|<any>",
+      "reason": "Casting through `any`/`unknown` hides type errors. Validate with a schema or narrow with a type guard."
+    },
+    {
+      "id": "focused-or-skipped-test",
+      "ext": "ts,tsx,mts,cts,js,jsx,mjs,cjs",
+      "pattern": "\\b(it|test|describe|bench|suite)\\.(only|skip|todo)\\s*\\(|\\b(fit|fdescribe|xit|xdescribe|xtest)\\s*\\(",
+      "reason": "Focused, skipped or todo tests hide failures. Fix the test or ask the human."
+    },
+    {
+      "id": "py-type-ignore",
+      "ext": "py,pyi",
+      "pattern": "#\\s*type:\\s*ignore(?!\\[)",
+      "reason": "Use `# type: ignore[code]` with the specific error code."
+    },
+    {
+      "id": "py-noqa-bare",
+      "ext": "py,pyi",
+      "pattern": "#\\s*noqa(?!:)",
+      "reason": "Use `# noqa: <CODE>`."
+    },
+    {
+      "id": "py-skip-no-reason",
+      "ext": "py",
+      "pattern": "@pytest\\.mark\\.skip(?!\\s*\\(\\s*reason\\s*=)",
+      "reason": "Skipped tests need `reason=`."
+    },
+    {
+      "id": "rust-allow",
+      "ext": "rs",
+      "pattern": "#!?\\[allow\\((?![^)]*reason\\s*=)",
+      "reason": "Use `#[expect(lint, reason = \"...\")]` instead of `#[allow]`."
+    },
+    {
+      "id": "rust-ignore-test",
+      "ext": "rs",
+      "pattern": "#\\[ignore\\](?!\\s*=)",
+      "reason": "Ignored tests need `#[ignore = \"reason\"]`."
+    },
+    {
+      "id": "cpp-nolint-bare",
+      "ext": "c,cc,cpp,cxx,h,hh,hpp,hxx",
+      "pattern": "NOLINT(NEXTLINE|BEGIN)?(?!\\()",
+      "reason": "Use `NOLINT(check-name)` with a reason."
+    }
+  ]
+}

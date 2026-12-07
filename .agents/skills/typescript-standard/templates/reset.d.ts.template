@@ -1,0 +1,8 @@
+// Copy to src/types/reset.d.ts. Untyped inputs become `unknown` instead of `any`,
+// so the compiler forces validation (zod) at the boundary instead of letting `any` spread.
+interface JSON {
+  parse(text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown): unknown;
+}
+interface Body {
+  json(): Promise<unknown>;
+}

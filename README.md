@@ -74,6 +74,7 @@ Canonical source: `.agents/skills/`.
 | `audit-agent-setup` | core | Slim a repo's agent config |
 | `retro` | core | User-invoked session retrospective |
 | `setup-guardrails` | core | User-invoked hooks, CI and lint for a product repo |
+| `typescript-standard` | core | Create, audit or align a TypeScript repo with the shared standard (stack, strict config, boundaries, agent guardrails) |
 | `architecture-picture` | extra | HTML architecture page for large changes |
 | `frontend-interview-drill` | extra | Interview practice |
 | `frontend-manual-practice` | extra | Deliberate practice; human writes |

@@ -1,0 +1,28 @@
+{
+  "$comment": "Merge into the project's package.json. Install the latest stable versions at setup time; pin @biomejs/biome exactly (--save-exact) because its type-aware rules are nursery rules that can change in minor releases.",
+  "type": "module",
+  "packageManager": "pnpm@<latest stable>",
+  "engines": { "node": ">=<active LTS major>" },
+  "scripts": {
+    "lint": "biome check",
+    "fix": "biome check --write",
+    "typecheck": "tsc --noEmit",
+    "arch": "fallow architecture --quiet",
+    "audit:code": "fallow audit --quiet",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "pnpm lint && pnpm typecheck && pnpm arch && pnpm audit:code && pnpm test",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "<exact latest>",
+    "@types/node": "<matches the pinned Node major>",
+    "fallow": "latest",
+    "lefthook": "latest",
+    "typescript": "latest",
+    "vitest": "latest"
+  },
+  "dependencies": {
+    "zod": "latest"
+  }
+}

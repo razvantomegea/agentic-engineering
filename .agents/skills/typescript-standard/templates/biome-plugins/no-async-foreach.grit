@@ -1,0 +1,4 @@
+`$items.forEach($callback)` where {
+  $callback <: `async $_ => $_`,
+  register_diagnostic(span=$callback, message="Async callback passed to forEach: its promises are never awaited. Use `for (const item of items) { await ... }` or `await Promise.all(items.map(async ...))`.", severity="error")
+}
