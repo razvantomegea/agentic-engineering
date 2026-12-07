@@ -163,8 +163,17 @@ function audit(facts) {
   add('TS-06', missing.length === 0 && fmt ? 'PASS' : 'FAIL', 'Scripts: check, typecheck, lint (incl. format check), test',
     [...missing, fmt ? null : 'format check'].filter(Boolean).join(', ') || 'ok');
   const check = scripts.check ?? '';
-  const chained = ['typecheck', 'lint', 'arch', 'audit:code', 'test'].every((s) => check.includes(s)) && (biomeCheck || /format|fmt/.test(check));
-  add('TS-07', chained ? 'PASS' : 'FAIL', '`check` runs format check, lint, typecheck, architecture and tests', check || 'missing');
+  const expanded = expandScript(check);
+  const stages = {
+    format: /\bbiome\s+(check|ci)\b|\bbiome\s+format\b|prettier\b[^&|]*--check|oxfmt\b[^&|]*--check/,
+    lint: /\bbiome\s+(check|ci|lint)\b|\boxlint\b|\beslint\b/,
+    typecheck: /\btsc\b|\bvue-tsc\b|\bng\s+build\b/,
+    architecture: /\bfallow\b|\bknip\b|\bdepcruise\b|dependency-cruiser/,
+    tests: /\bvitest\b|\bjest\b|node\s+--test|\bplaywright\s+test\b/,
+  };
+  const missingStages = Object.entries(stages).filter(([, re]) => !re.test(expanded)).map(([name]) => name);
+  add('TS-07', check && missingStages.length === 0 ? 'PASS' : 'FAIL', '`check` runs format check, lint, typecheck, architecture and tests',
+    check ? (missingStages.length ? `missing: ${missingStages.join(', ')}` : '') : 'missing');
 
   const tsVersion = installedVersion('typescript') ?? deps.typescript ?? '';
   const major = Number.parseInt(String(tsVersion).replace(/^[^\d]*/, ''), 10);
@@ -228,6 +237,18 @@ function audit(facts) {
     '`JSON.parse` / `.json()` return `unknown` (src/types/reset.d.ts) so `any` cannot leak in',
     resetOk ? '' : unsafeRules ? 'covered by no-unsafe-* lint rules' : 'missing reset.d.ts');
   return results;
+}
+
+function expandScript(command, seen = new Set()) {
+  let out = command;
+  for (const m of command.matchAll(/\b(?:pnpm|npm|yarn|bun)(?:\s+run)?\s+([\w:.-]+)/g)) {
+    const name = m[1];
+    if (scripts[name] && !seen.has(name)) {
+      seen.add(name);
+      out += ` ${expandScript(scripts[name], seen)}`;
+    }
+  }
+  return out;
 }
 
 function walkDts(dir, out = [], depth = 0) {

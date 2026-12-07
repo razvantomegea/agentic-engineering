@@ -38,4 +38,5 @@ jobs:
     container: semgrep/semgrep
     steps:
       - uses: actions/checkout@v6
+      # Next.js / React repos: add --config p/react --config p/nextjs
       - run: semgrep scan --error --config p/typescript --config p/owasp-top-ten --config p/secrets

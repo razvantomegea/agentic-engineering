@@ -38,9 +38,16 @@ typescript 7.0.2 · @biomejs/biome 2.6.10 (type-aware rules still nursery) · fa
 
 - Keep the keys Next writes into tsconfig (`plugins`, `jsx`, `paths`, `include`), add the strict flags on top, and run `next typegen` before `tsc`. Enable `typedRoutes`.
 - Exempt route files from `style/noDefaultExport` (a Biome override): `src/app/**/{page,layout,loading,error,not-found,template,default,route}.tsx?`, `middleware.ts`/`proxy.ts`, and `*.config.*`.
-- Per feature: `queries.ts` (`import "server-only"`, does the auth check, returns narrow DTOs), `actions.ts` (`"use server"`, validates with zod), `components/`, `index.ts`. Route files under `app/` stay thin and never touch the database.
-- `"use client"` only on leaf components. Env: `src/env.ts` validating server and client variables separately.
-- Biome: `"domains": { "next": "recommended", "react": "recommended" }`.
+- Per feature: `queries.ts` (`import "server-only"`, does the auth check, returns narrow DTOs), `actions.ts` (`"use server"`, every action built with the safe-action wrapper, e.g. next-safe-action's `authActionClient`), `components/`, `index.ts`. Route files under `app/` stay thin and never touch the database.
+- `"use client"` only on leaf components. Env: `src/env.ts` with `@t3-oss/env-nextjs` (separate server and client schemas, `NEXT_PUBLIC_` prefix enforced).
+- Biome: `"domains": { "next": "recommended", "react": "recommended" }`, plus the tested plugins in `templates/biome-plugins/`:
+  - `no-sql-raw.grit` in the top-level `plugins` (Drizzle `sql.raw()` bypasses parameters).
+  - Server Actions, enforced through two path-scoped overrides:
+    `{ "includes": ["**/actions.ts"], "plugins": ["./biome-plugins/server-action-wrapper.grit"] }` (no raw `export async function` in `actions.ts`) and
+    `{ "includes": ["**/*.ts", "**/*.tsx", "!**/actions.ts"], "plugins": ["./biome-plugins/use-server-only-in-actions.grit"] }` (`"use server"` only in `actions.ts`, inline directives included).
+- Generated, committed folders (Drizzle `drizzle/` or `src/db/migrations/`, other codegen): exclude them from Biome (`"!**/src/db/migrations"` in `files.includes`) and fallow (`ignorePatterns`). Add the folder to the guard's `protectedPaths` so agents regenerate with `drizzle-kit generate` instead of hand-editing.
+- CI: add `--config p/react --config p/nextjs` to the semgrep step.
+- Add to `AGENTS.md` → "Conventions that tools don't catch": `React.cache()` for per-request session and data-access reads; with Cache Components, `'use cache'` + `cacheLife()`/`cacheTag()` for shared reads and `revalidateTag()` in mutations; `after()` for post-response work; `Promise.all` + `<Suspense>` instead of request waterfalls; no N+1 or `SELECT *`, index foreign keys, cursor pagination.
 
 ## nestjs
 

@@ -1,0 +1,8 @@
+or {
+  `export async function $name($_): $_ { $_ }`,
+  `export async function $name($_) { $_ }`,
+  `export const $name = async ($_): $_ => $_`,
+  `export const $name = async ($_) => $_`
+} as $fn where {
+  register_diagnostic(span=$fn, message="Server Actions must be created with the safe-action wrapper (export const x = authActionClient.inputSchema(...).action(...)) so input is validated and auth is checked.", severity="error")
+}

@@ -130,17 +130,24 @@
       "reason": "Turns off a strictness flag."
     },
     {
+      "id": "tsconfig-flag-removed",
+      "mode": "removed",
+      "files": "(^|/)tsconfig[^/]*\\.json$",
+      "pattern": "\"(strict|noUncheckedIndexedAccess|exactOptionalPropertyTypes|noImplicitOverride|noImplicitReturns|noFallthroughCasesInSwitch|noPropertyAccessFromIndexSignature|noUnusedLocals|noUnusedParameters|verbatimModuleSyntax|isolatedModules|erasableSyntaxOnly|isolatedDeclarations|strictTemplates|strictInjectionParameters|strictInputAccessModifiers)\"\\s*:\\s*true",
+      "reason": "Deletes a strictness flag (same effect as setting it to false)."
+    },
+    {
+      "id": "tsconfig-extends-removed",
+      "mode": "removed",
+      "files": "(^|/)tsconfig[^/]*\\.json$",
+      "pattern": "\"extends\"\\s*:",
+      "reason": "Removes the shared strict base config."
+    },
+    {
       "id": "tsconfig-allowjs-checkjs",
       "files": "(^|/)tsconfig[^/]*\\.json$",
       "pattern": "\"(skipDefaultLibCheck|suppressImplicitAnyIndexErrors|noStrictGenericChecks)\"\\s*:\\s*true",
       "reason": "Weakens type checking."
-    },
-    {
-      "id": "tsconfig-remove-strict",
-      "files": "(^|/)tsconfig[^/]*\\.json$",
-      "pattern": "\"(strict|strictNullChecks|noImplicitAny|noUncheckedIndexedAccess|exactOptionalPropertyTypes|noImplicitOverride|noImplicitReturns|noFallthroughCasesInSwitch|noPropertyAccessFromIndexSignature|verbatimModuleSyntax|isolatedModules|erasableSyntaxOnly)\"\\s*:\\s*true",
-      "when": "removed",
-      "reason": "Removes a strictness flag (deleting it turns it off)."
     }
   ],
   "suppressions": [

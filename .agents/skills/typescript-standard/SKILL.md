@@ -4,7 +4,7 @@ description: >-
   Use when creating a TypeScript repo or auditing/aligning one with the shared standard: stack, strict config,
   module boundaries, agent guardrails. Adapts to the project type.
 metadata:
-  version: "1.1.1"
+  version: "1.2.0"
   tags: typescript, standards, guardrails, tooling
 ---
 
@@ -66,6 +66,7 @@ Make one commit per step. Never push. Never edit managed agent policy or MCP ser
 ## Prerequisites
 
 - Node ≥ the current Active LTS, git, and network access to the npm registry.
+- Claude Code v2.1.295 or later for the guard's `onFailure: "block"` (older versions let the action through if the hook fails).
 - The human is available to approve Phase 1.
 
 ## Limitations

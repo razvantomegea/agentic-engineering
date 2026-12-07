@@ -1,0 +1,3 @@
+`"use server"` as $directive where {
+  register_diagnostic(span=$directive, message="\"use server\" belongs only in a feature's actions.ts, so every Server Action goes through the safe-action wrapper rule.", severity="error")
+}

@@ -1,0 +1,3 @@
+`sql.raw($input)` as $call where {
+  register_diagnostic(span=$call, message="sql.raw() inserts text without parameters (SQL injection risk). Use sql`... ${value}` placeholders or the query builder; for a vetted static identifier, add a biome-ignore with the reason.", severity="error")
+}

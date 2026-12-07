@@ -7,7 +7,7 @@ Mechanical rules are enforced by tools, never by prose. Each rule sits on the ea
 | Compiler | Unsafe access, missing branches, wrong imports; `any` from `JSON.parse` / `.json()` (via `reset.d.ts`) | `tsconfig.json`, `src/types/reset.d.ts` |
 | Biome (one tool: format, lint, imports) | `any`, floating and misused promises, non-exhaustive switches, deprecated imports, `@ts-ignore`, `!`, `process.env`, default exports, focused/skipped tests, thrown literals | `biome.json`, `biome-plugins/` |
 | Architecture | Cross-feature internal imports, cycles, new dead code, duplication, complexity growth | `.fallowrc.json` |
-| Agent guard (before the action) | Destructive git, publish/deploy/migrate, secrets reads, guardrail edits, config loosening, new suppressions | `.claude/hooks/guard.mjs`, `guard.config.json` |
+| Agent guard (before the action) | Destructive git, publish/deploy/migrate, secrets reads, guardrail edits, config loosening (a strict flag set to `false` *or deleted*, `extends` removed), new suppressions | `.claude/hooks/guard.mjs`, `guard.config.json` |
 | Git hooks | `biome check --write` + `fallow audit --staged` on commit; `check` on push | `lefthook.yml` |
 | CI | `check` on a frozen lockfile with the full history; build; semgrep (OWASP + secrets) | `.github/workflows/ci.yml` |
 | Review (judgement) | Domain naming, behavioural home, test seams, error policy | `review-change` skill |
@@ -16,7 +16,7 @@ Mechanical rules are enforced by tools, never by prose. Each rule sits on the ea
 
 On a corpus of 20 typical agent mistakes, Biome alone caught 15. Biome plus `reset.d.ts` plus the `no-async-foreach` plugin plus `tsc` caught 19:
 
-- **Caught:** floating promises (local, across modules, through generic interfaces), a promise in a condition, `async` callbacks passed to `forEach` (plugin), `any` from `JSON.parse` and `fetch().json()` (compiler, through `reset.d.ts`), non-exhaustive switches, deprecated imports, thrown literals, objects in template strings, `await` on a non-promise, `any`, `@ts-ignore`, `!`, `process.env`, default exports, `.only`.
+- **Caught:** floating promises (local, across modules, through generic interfaces), a promise in a condition, `async` arrow and `function` callbacks passed to `forEach` (plugin), `any` from `JSON.parse` and `fetch().json()` (compiler, through `reset.d.ts`), non-exhaustive switches, deprecated imports, thrown literals, objects in template strings, `await` on a non-promise, `any`, `@ts-ignore`, `!`, `process.env`, default exports, `.only`.
 - **Not caught:** a needless truthiness check on a non-nullable object (`if (user)`). It is harmless noise; review catches it.
 - Biome's type inference is its own, not the TypeScript compiler, so unusual generic code can slip through its promise rules. Its type-aware rules are still in the *nursery* group: pin Biome exactly and re-run `check` on upgrades.
 
@@ -24,7 +24,7 @@ On a corpus of 20 typical agent mistakes, Biome alone caught 15. Biome plus `res
 
 ## Agent guard
 
-- Wire it with [templates/claude-settings.json](templates/claude-settings.json). The matcher includes `PowerShell`, because Claude Code on Windows without Git Bash has no `Bash` tool. `onFailure: "block"` fails closed.
+- Wire it with [templates/claude-settings.json](templates/claude-settings.json). The matcher includes `PowerShell`, because Claude Code on Windows without Git Bash has no `Bash` tool. `onFailure: "block"` fails closed, including on timeout; `timeout: 10` keeps a hung hook from stalling a session for the 600-second default. `onFailure` needs Claude Code v2.1.295 or later.
 - Install the guard **last** in Phase 2. Once it is active, agents can no longer edit hooks, CI, `biome.json`, the plugins, `reset.d.ts`, boundary config or baselines; that is the point.
 - The rules live in [scripts/guard.config.json](scripts/guard.config.json), and a human tunes them per repo (for example deleting `git-push` to let agents push feature branches). Tests: `node --test scripts/check-guard.mjs`.
 - Cursor and Codex have their own hook formats. Wire them only after checking each tool's current hook docs; otherwise git hooks and CI are the enforcement layer for them. `fallow hooks install --target agent` can add fallow's own gate for Claude Code and Codex.
@@ -56,6 +56,8 @@ Never mass-fix legacy code in the same change as the config. Make new code stric
 - Biome domains set to `"recommended"` exclude nursery rules, so the template enables each type-aware rule explicitly.
 - `complexity/useLiteralKeys` conflicts with `noPropertyAccessFromIndexSignature` (one wants `env.PORT`, the other `env["PORT"]`); the template turns it off.
 - Biome formats with tabs by default; the template sets 2 spaces and a line width of 100.
+- Biome shows at most 20 diagnostics by default; use `--max-diagnostics=none` when counting findings.
+- Biome's GritQL can't scope a rule to files containing a directive (such as `"use server"`); scope plugins by path with `overrides[].plugins` instead.
 - pnpm may not run the `prepare` script, so hooks stay uninstalled and bad commits pass. Run `pnpm exec lefthook install`; the audit warns (TS-25).
 - `"type": "module"` missing makes TS 7 report TS1295/TS1287 under `verbatimModuleSyntax`.
 - fallow `audit` needs git history: in CI use `fetch-depth: 0`. A new local repo with no base compares nothing and passes.

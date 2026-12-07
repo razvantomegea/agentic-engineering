@@ -1,6 +1,8 @@
 // Run: node --test scripts/check-guard.mjs  (named so Vitest/Jest never collect it)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -120,19 +122,25 @@ test('blocks edits to guardrail files', () => {
   }
 });
 
+test('blocks deleting a strict flag or the strict base, allows moving a flag', () => {
+  const removeFlag = run('Edit', { file_path: file('tsconfig.json'), old_string: '    "strict": true,\n    "noUncheckedIndexedAccess": true,\n', new_string: '' });
+  assert.equal(removeFlag.code, 2, removeFlag.stderr);
+  assert.match(removeFlag.stderr, /\[tsconfig-flag-removed\]/);
+  const removeExtends = run('Edit', { file_path: file('apps/web/tsconfig.json'), old_string: '"extends": "../../tsconfig.base.json",', new_string: '' });
+  assert.equal(removeExtends.code, 2, removeExtends.stderr);
+  const move = run('Edit', {
+    file_path: file('tsconfig.json'),
+    old_string: '"strict": true,\n    "noEmit": true',
+    new_string: '"noEmit": true,\n    "strict": true',
+  });
+  assert.equal(move.code, 0, move.stderr);
+});
+
 test('blocks loosening tsconfig, allows other tsconfig edits', () => {
   const loosen = run('Edit', { file_path: file('tsconfig.json'), old_string: '"strict": true', new_string: '"strict": false' });
   assert.equal(loosen.code, 2);
   const paths = run('Edit', { file_path: file('tsconfig.json'), old_string: '"include": ["src"]', new_string: '"include": ["src", "scripts"]' });
   assert.equal(paths.code, 0, paths.stderr);
-});
-
-test('blocks deleting a strictness flag from tsconfig', () => {
-  const removed = run('Edit', { file_path: file('tsconfig.json'), old_string: '"strict": true,\n    "noUncheckedIndexedAccess": true,', new_string: '"noUncheckedIndexedAccess": true,' });
-  assert.equal(removed.code, 2, removed.stderr);
-  assert.match(removed.stderr, /\[tsconfig-remove-strict\]/);
-  const kept = run('Edit', { file_path: file('tsconfig.json'), old_string: '"strict": true,', new_string: '"strict": true,\n    "noUnusedLocals": true,' });
-  assert.equal(kept.code, 0, kept.stderr);
 });
 
 const blockedContent = [
@@ -181,4 +189,18 @@ test('an Edit that keeps an existing suppression is allowed', () => {
   const kept = '// @ts-ignore\nlegacy();';
   const r = run('Edit', { file_path: file('src/legacy.ts'), old_string: kept, new_string: `${kept}\nnext();` });
   assert.equal(r.code, 0, r.stderr);
+});
+
+test('a Write that rewrites tsconfig without a strict flag is blocked (compares against disk)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+  fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{\n  "compilerOptions": {\n    "strict": true,\n    "noEmit": true\n  }\n}\n');
+  const write = (content) =>
+    spawnSync(process.execPath, [GUARD], {
+      input: JSON.stringify({ tool_name: 'Write', tool_input: { file_path: path.join(dir, 'tsconfig.json'), content } }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+      encoding: 'utf8',
+    });
+  assert.equal(write('{\n  "compilerOptions": {\n    "noEmit": true\n  }\n}\n').status, 2);
+  assert.equal(write('{\n  "compilerOptions": {\n    "strict": true,\n    "noEmit": true,\n    "types": ["node"]\n  }\n}\n').status, 0);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

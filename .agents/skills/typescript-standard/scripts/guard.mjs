@@ -161,11 +161,11 @@ function checkEdit(rel, before, after, config) {
   for (const rule of config.loosening) {
     if (!new RegExp(rule.files).test(rel)) continue;
     const re = new RegExp(rule.pattern, 'm');
-    // Default: block when the edit adds a match. "removed": block when it deletes one.
-    const added = countMatches(after, re) > countMatches(before, re);
-    const removed = countMatches(after, re) < countMatches(before, re);
-    if (rule.when === 'removed' ? removed : added) {
-      block(rule.id, rule.reason, firstMatchLine(rule.when === 'removed' ? before : after, re));
+    if (rule.mode === 'removed') {
+      // Deleting a required line is loosening too: block when the edit has fewer matches than before.
+      if (countMatches(after, re) < countMatches(before, re)) block(rule.id, rule.reason, firstMatchLine(before, re));
+    } else if (countMatches(after, re) > countMatches(before, re)) {
+      block(rule.id, rule.reason, firstMatchLine(after, re));
     }
   }
   const ext = extensionOf(rel);
