@@ -35,7 +35,7 @@ As L2, plus: `PLAN-TEMPLATE.md` instead of the short plan; independent `review-c
 - Plan and review phases are documentation-only (`AGENTS.md#Phase boundary`).
 - A stop condition or invalidated decision returns to `plan-change` before dependent steps continue.
 - Don't impose L2 ceremony on L0/L1 work.
-- Correct before small (`AGENTS.md`); INTEGRITY shortcuts are BLOCKING at every phase (`review-change`).
+- Correct before small (`AGENTS.md`); a shortcut INTEGRITY's Deviations rule does not permit is BLOCKING at every phase (`review-change`).
 
 ## Examples
 

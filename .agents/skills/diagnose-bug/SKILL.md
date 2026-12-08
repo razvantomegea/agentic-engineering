@@ -65,7 +65,7 @@ After two consecutive experiments with no useful progress, or when the next step
 
 ## Completion
 
-Root cause; the fix and why it covers the whole class; the loop command now green; regression coverage; `[DEBUG-` grep returns nothing; a `Shortcuts:` line (`none`, or each approved INTEGRITY deviation); what remains unverified.
+Root cause; the fix and why it covers the whole class; the loop command now green; regression coverage; `[DEBUG-` grep returns nothing; a `Shortcuts:` line (`none`, or each deviation INTEGRITY permits, with its approval); what remains unverified.
 
 ## Troubleshooting
 

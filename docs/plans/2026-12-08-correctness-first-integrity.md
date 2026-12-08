@@ -133,6 +133,30 @@ Closing: a deviation is allowed only when the human approved it explicitly; it i
 
 Fresh-context review of the diff: no BLOCKING. Applied: I1 owner exception (F-04); I3 `any` never (F-02); I7/I10/`any` never approvable (F-01); I10 vs VERIFICATION PENDING wording (F-03); I13 covers retries, sleeps, timeouts (F-05); I14 scoped to AI-generated or copied code (F-06); rule 12 "touches or invalidates" in review (S-01); size threshold split from rule 13 (F-07). Accepted refinements beyond plan text (S-02): north star "least code never means less verification"; implement-change §0 stop-and-ask clause; copilot stance 6 "never at the cost of correctness".
 
+## Review follow-up (L1 addendum, 2026-12-08)
+
+Source: second `review-change` of 245ff7c against both research docs ("Best Web App Stacks for the AI-Assisted Software Engineering Era" `1rETz4-ZNbatoO_EC1pjZ2XgX71V-Rw_r2lRV5NQfQMQ`, and the Canon). Findings F-01/S-01, F-02, F-03, S-02; decision D-09. Home unchanged: `INTEGRITY.md` (it is not edited here); every other file defers to its Deviations rule instead of restating the rule.
+
+Exact edits (old → new):
+
+1. `review-change/SKILL.md:43` BLOCKING: `any INTEGRITY item I1–I14 ([INTEGRITY.md](../implement-change/INTEGRITY.md)) without recorded human approval.` → `any INTEGRITY item except I8, I11, I12 (Spec) that its Deviations rule does not permit ([INTEGRITY.md](../implement-change/INTEGRITY.md)).` (F-01/S-01, F-03)
+2. `review-change/SKILL.md:37` Spec, append: `INTEGRITY I8, I11 and I12 belong to this axis: BLOCKING when its Deviations rule does not permit them.` (F-03)
+3. `review-change/SKILL.md:41` sources: insert `[INTEGRITY.md](../implement-change/INTEGRITY.md); ` before `[SIMPLICITY.md]`. (S-02)
+4. `review-change/FINDING-TEMPLATE.md:17`: `an INTEGRITY item without recorded human approval` → `an INTEGRITY item its Deviations rule does not permit`. (F-01/S-01)
+5. `implement-change/SKILL.md:79`: `none of INTEGRITY I1–I14, or each deviation approved by the human?` → `no INTEGRITY item I1–I14 outside its Deviations rule?` (F-01/S-01)
+6. `implement-change/SKILL.md:89`: `` `none`, or each INTEGRITY item used, with the human's approval. `` → `` `none`, or each deviation INTEGRITY permits, with the human's approval. `` (same defect, found in discovery)
+7. `diagnose-bug/SKILL.md:68`: `` (`none`, or each approved INTEGRITY deviation) `` → `` (`none`, or each deviation INTEGRITY permits, with its approval) `` (same defect)
+8. `implement-change/SKILL.md:46`: `mocking internals,` → `mocking internal collaborators (use the real one or a fake; mock only boundaries the process does not own: network, clock, third-party APIs),` (F-02)
+9. `CREDITS.md` canon section: nothing to change; Khorikov is already credited. Add Research Doc 1 to this plan's sources (above).
+
+Checks:
+
+- After 1–7: `grep -rn "without recorded human approval\|each approved INTEGRITY\|each INTEGRITY item used" .agents` returns nothing; `grep -n "Deviations rule\|INTEGRITY permits" .agents/skills/{review-change,implement-change,diagnose-bug}/*.md` shows the 6 edited lines.
+- After 3 and 8: `grep -n "INTEGRITY.md.*SIMPLICITY.md" .agents/skills/review-change/SKILL.md` matches line 41; `grep -n "mock only boundaries" .agents/skills/implement-change/SKILL.md` matches.
+- Final: `npm test` full output shown (links, budgets: review-change ≤1400 words, implement-change ≤1200); `git diff --stat` touches only the 4 skill files plus this plan and the decisions record.
+
+Seams: `npm test` catches broken links and budget overruns but not meaning; grep checks catch leftover stale copies; consistency between files is checked by reading the four locations together.
+
 ## Open questions
 
 - (none)

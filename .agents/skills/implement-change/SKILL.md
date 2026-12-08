@@ -43,11 +43,11 @@ Tests go only at the seams the plan agreed. A new seam is a plan change: ask.
 
 Reject these anti-patterns:
 
-- **Implementation-coupled tests:** mocking internals, testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
+- **Implementation-coupled tests:** mocking internal collaborators (use the real one or a fake; mock only boundaries the process does not own: network, clock, third-party APIs), testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
 - **Tautological tests:** the expected value is computed the same way the code computes it. Expected values come from an independent source: a literal, a worked example, the spec.
 - **Horizontal slicing:** all tests first, then all the code. One test → one implementation → repeat.
 
-**Untested code:** before changing it, pin current behavior with a characterization test at the seam. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
+**Untested code (L1+; L0 is implement → check):** before changing its behavior, pin current behavior with a characterization test at the seam. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
 
 Refactoring belongs to review (`review-change`), not to the red→green loop. When TDD is impractical for a step (pure config, generated code), say why and name the check that covers it.
 
@@ -76,7 +76,7 @@ Terse for routine progress; full sentences for design decisions, risks, irrevers
 4. **Simplicity:** can any added file, wrapper, or option be removed without loss?
 5. **Reuse:** each non-trivial new symbol searched (rule 9); no inlined domain values the repo externalizes (rule 10)?
 6. **Scope:** unrelated files intact; no new suppressions or loosened configs?
-7. **Integrity:** none of INTEGRITY I1–I14, or each deviation approved by the human?
+7. **Integrity:** no INTEGRITY item I1–I14 outside its Deviations rule?
 
 ## 6. Done
 
@@ -86,7 +86,7 @@ Done means the repo's check command passes and its output is shown (`AGENTS.md#E
 - **Why:** material choices or plan deviations.
 - **Reuse:** "called `X`", "extended `X`", or "new — searched <paths>".
 - **Verified:** the check command and its output, with evidence labels for important invariants.
-- **Shortcuts:** `none`, or each INTEGRITY item used, with the human's approval.
+- **Shortcuts:** `none`, or each deviation INTEGRITY permits, with the human's approval.
 - **Remaining:** risks and anything not run, with reasons.
 
 ## Examples

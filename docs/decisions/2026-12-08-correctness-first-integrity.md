@@ -14,6 +14,7 @@ Source: "The Software Engineering Canon" (shared Google Doc, read 2026-12-08). R
 | D-06 | `plan-change` restates the real problem first; `review-change` IMPORTANT for unflagged observable change and diffs >~400 lines or mixing structure/behavior (review-change owns the threshold; ship-change only points to it, plan review F-06) | — | Q6 |
 | D-07 | Stay within all budgets in `test/skills.test.mjs`; compress, never raise caps | — | Q7 |
 | D-08 | L2 short plan plus an independent plan review because the always-on policy changes | `2026-12-07#D-02` (plan review only at L3) for this change | Q7 |
+| D-09 | Review follow-up: skills defer to `INTEGRITY.md`'s Deviations rule instead of restating it (I3 `any`, I7, I10 are never approvable); `implement-change` §2 says to use real collaborators or fakes and mock only boundaries the process doesn't own; review assigns I8, I11, I12 to Spec and the rest to Standards, with INTEGRITY.md as a Standards source | Restated "without recorded human approval" wording in review-change, FINDING-TEMPLATE, implement-change, diagnose-bug | Second review F-01/S-01, F-02, F-03, S-02; user, 2026-12-08 |
 
 ## Out of scope (recorded)
 
