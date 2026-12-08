@@ -32,8 +32,23 @@ test('blocks dangerous git and publish commands', () => {
     'git clean -fd': 'git-clean-force',
     'git branch -D feature': 'git-branch-delete',
     'git checkout .': 'git-checkout-all',
+    'git checkout ./': 'git-checkout-all',
+    'git checkout ././': 'git-checkout-all',
+    'git checkout .//': 'git-checkout-all',
     'git checkout -- .': 'git-checkout-all',
+    'git checkout -- ./': 'git-checkout-all',
+    'git checkout -f .': 'git-checkout-all',
+    'git checkout HEAD -- .': 'git-checkout-all',
+    'git -C . checkout .': 'git-checkout-all',
+    'git -C /work/app reset --hard HEAD': 'git-reset-hard',
+    'git --no-pager reset --hard': 'git-reset-hard',
+    'git -C . clean -fd': 'git-clean-force',
+    'git -C . branch -D feature': 'git-branch-delete',
+    'git -C "/work/my app" push': 'git-push',
     'git restore .': 'git-restore-all',
+    'git restore ./': 'git-restore-all',
+    'git restore ././': 'git-restore-all',
+    'git -C . restore ./': 'git-restore-all',
     'pnpm publish': 'publish',
     'cargo publish --dry-run': 'publish',
     'twine upload dist/*': 'publish',
@@ -51,7 +66,17 @@ test('allows everyday commands', () => {
     'git diff --merge-base main',
     'git commit -m "push the button"',
     'git checkout -b feature',
+    'git checkout ./src',
+    'git checkout ././src',
+    'git checkout ..',
+    'git checkout -f src/a.ts',
+    'git checkout HEAD -- src/a.ts',
+    'git -C . status',
+    'git -C . checkout -b feature',
+    'git -C . restore src/a.ts',
     'git restore src/a.ts',
+    'git restore ./src',
+    'git reset --soft HEAD',
     'npm test',
     'cat README.md',
     'cat .env.example',
@@ -77,10 +102,23 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('rm -rf .')), 'recursive-delete');
   assert.equal(rule(bash('rm -rf *')), 'recursive-delete');
   assert.equal(rule(bash('rm -rf dist/../src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -rf dist/*/../../src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -rf node_modules/*/../../src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -rf /tmp/foo*/../../etc')), 'recursive-delete');
+  assert.equal(bash('rm -rf dist/*/../src'), null, 'glob that stays inside dist');
   assert.equal(rule(bash('rm -rf ~/projects')), 'recursive-delete');
   assert.equal(rule(bash('rm -rf $HOME')), 'recursive-delete');
   assert.equal(rule(bash('cd /tmp && rm -fr /work/app/src')), 'recursive-delete');
   assert.equal(bash('rm -r src/file.txt'), null, 'not forced');
+});
+
+test('a project inside the OS temp dir is not disposable', () => {
+  const root = path.join(os.tmpdir(), 'app');
+  assert.equal(rule(bash('rm -rf src', root)), 'recursive-delete');
+  assert.equal(rule(bash('rm -rf .', root)), 'recursive-delete');
+  assert.equal(rule(bash(`rm -rf ${root}`, root)), 'recursive-delete');
+  assert.equal(bash('rm -rf node_modules', root), null);
+  assert.equal(bash(`rm -rf ${path.join(os.tmpdir(), 'scratch')}`, root), null);
 });
 
 test('PowerShell Remove-Item and Windows paths', () => {
