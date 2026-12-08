@@ -47,7 +47,7 @@ Reject these anti-patterns:
 - **Tautological tests:** the expected value is computed the same way the code computes it. Expected values come from an independent source: a literal, a worked example, the spec.
 - **Horizontal slicing:** all tests first, then all the code. One test → one implementation → repeat.
 
-**Untested code (L1+; L0 is implement → check):** before changing its behavior, pin current behavior with a characterization test at the seam. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
+**Untested code (L1+; L0 is implement → check):** before changing it, pin the behavior that must stay unchanged with a characterization test at the seam, and add a regression test for the required new behavior; never pin the incorrect behavior being changed. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
 
 Refactoring belongs to review (`review-change`), not to the red→green loop. When TDD is impractical for a step (pure config, generated code), say why and name the check that covers it.
 

@@ -147,13 +147,14 @@ Exact edits (old → new):
 6. `implement-change/SKILL.md:89`: `` `none`, or each INTEGRITY item used, with the human's approval. `` → `` `none`, or each deviation INTEGRITY permits, with the human's approval. `` (same defect, found in discovery)
 7. `diagnose-bug/SKILL.md:68`: `` (`none`, or each approved INTEGRITY deviation) `` → `` (`none`, or each deviation INTEGRITY permits, with its approval) `` (same defect)
 8. `implement-change/SKILL.md:46`: `mocking internals,` → `mocking internal collaborators (use the real one or a fake; mock only boundaries the process does not own: network, clock, third-party APIs),` (F-02)
-9. `CREDITS.md` canon section: nothing to change; Khorikov is already credited. Add Research Doc 1 to this plan's sources (above).
+9. `implement-change/SKILL.md:50` Untested code: scoped to L1+ (L0 is implement → check); characterize only behavior that must stay unchanged, and add a regression test for the required new behavior instead of pinning the behavior being changed. (review follow-up)
+10. `CREDITS.md` canon section: nothing to change; Khorikov is already credited. Add Research Doc 1 to this plan's sources (above).
 
 Checks:
 
 - After 1–7: `grep -rn "without recorded human approval\|each approved INTEGRITY\|each INTEGRITY item used" .agents` returns nothing; `grep -n "Deviations rule\|INTEGRITY permits" .agents/skills/{review-change,implement-change,diagnose-bug}/*.md` shows the 6 edited lines.
 - After 3 and 8: `grep -n "INTEGRITY.md.*SIMPLICITY.md" .agents/skills/review-change/SKILL.md` matches line 41; `grep -n "mock only boundaries" .agents/skills/implement-change/SKILL.md` matches.
-- Final: `npm test` full output shown (links, budgets: review-change ≤1400 words, implement-change ≤1200); `git diff --stat` touches only the 4 skill files plus this plan and the decisions record.
+- Final: `npm test` full output shown (links, budgets: review-change ≤1400 words, implement-change ≤1200); `git diff --stat` touches only the 5 skill files (including `ship-change/SKILL.md`) plus this plan and the decisions record.
 
 Seams: `npm test` catches broken links and budget overruns but not meaning; grep checks catch leftover stale copies; consistency between files is checked by reading the four locations together.
 
