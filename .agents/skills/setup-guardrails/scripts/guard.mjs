@@ -109,16 +109,30 @@ function deletionTargets(tokens) {
   return null;
 }
 
+// A glob segment stands in for one directory name, so `..` after a wildcard still
+// resolves (`node_modules/*/../../src` → `src`, `dist/*` → `dist/x`).
+function concreteTarget(target) {
+  return target
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((part) => (part.includes('*') || part.includes('?') || part.includes('[') ? 'x' : part))
+    .join('/');
+}
+
 function deletionAllowed(target, { root, cwd, config }) {
   // Variables and home shortcuts can't be resolved statically: block them.
   if (!target || /[$~`%]/.test(target)) return false;
-  // For a glob, judge the directory before the first wildcard ("dist/*" → "dist").
-  const abs = resolveFrom(cwd, target.split(/[*?[]/)[0] || '.');
-  const strictlyInside = (dir) => isInside(abs, dir) && abs.toLowerCase() !== dir.toLowerCase();
-  if (strictlyInside(normalize(os.tmpdir()))) return true;
+  const abs = resolveFrom(cwd, concreteTarget(target));
   const r = normalize(root);
-  if (!strictlyInside(r)) return false;
-  return abs.slice(r.length + 1).split('/').some((part) => config.deletableDirs.includes(part));
+  const tmp = normalize(os.tmpdir());
+  // Source inside the project is never disposable, including when the repo
+  // itself is checked out under the OS temp dir. The temp exception is only
+  // for scratch paths outside that project.
+  if (isInside(abs, r)) {
+    if (abs.toLowerCase() === r.toLowerCase()) return false;
+    return abs.slice(r.length + 1).split('/').some((part) => config.deletableDirs.includes(part));
+  }
+  return isInside(abs, tmp) && abs.toLowerCase() !== tmp.toLowerCase();
 }
 
 function checkShell(command, ctx) {
