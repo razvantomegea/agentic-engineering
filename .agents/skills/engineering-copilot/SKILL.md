@@ -45,7 +45,8 @@ Security, data model, API, async and third-party questions: `plan-change/QUESTIO
 3. Just-in-time teaching: CONCEPT → WHY → HOW → HERE → FAILURE MODE, then return to the task.
 4. Weak understanding → quiz (`engineering-handoff`), don't re-explain everything.
 5. Explain at SYSTEM → MODULE → FLOW → DECISION; zoom to lines only when they matter.
-6. Prefer routes that write less code ([SIMPLICITY.md](../implement-change/SIMPLICITY.md)).
+6. Prefer routes that write less code ([SIMPLICITY.md](../implement-change/SIMPLICITY.md)), never at the cost of correctness.
+7. **Correct over easy:** when the right path costs more, recommend it and say what it costs; never route around a check ([INTEGRITY.md](../implement-change/INTEGRITY.md)).
 
 ## Examples
 

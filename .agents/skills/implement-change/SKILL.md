@@ -14,13 +14,14 @@ metadata:
 
 ## Purpose
 
-Ship the accepted change with the **least code** that stays correct, verifiable, and readable by a human who did not see this chat. Follow [SIMPLICITY.md](SIMPLICITY.md), the single code contract `review-change` enforces. Save tokens by cutting repetition, never by hiding uncertainty, skipping checks, or making code cryptic.
+Ship the accepted change with the **least code** that stays correct, verifiable, and readable by a human who did not see this chat. Follow [SIMPLICITY.md](SIMPLICITY.md) for the shape of code and [INTEGRITY.md](INTEGRITY.md) for how the work is done; `review-change` enforces both. Save tokens by cutting repetition, never by hiding uncertainty, skipping checks, or making code cryptic.
 
 ## 0. Operating contract
 
 - **The plan is the contract.** L1: the inline plan in chat. L2–L3: the accepted plan **read from disk**, with its acceptance recorded. L0: implement → check.
 - **Verify, don't guess** (`AGENTS.md`). Import only what the repo or its manifest provides; call third-party APIs as their installed version defines them. If the repo contradicts the plan, follow its stop conditions.
 - **Preserve scope.** Don't silently change product behavior, public contracts, state ownership, error policy, or rollout. Material gaps → `plan-change`.
+- **Correct before small** (`AGENTS.md`): least code never means less verification. A blocked or costlier correct path → stop and ask (INTEGRITY).
 - **Implement; don't re-plan.** Ask only when a missing consequential choice blocks the step.
 
 ## 1. Context
@@ -46,9 +47,11 @@ Reject these anti-patterns:
 - **Tautological tests:** the expected value is computed the same way the code computes it. Expected values come from an independent source: a literal, a worked example, the spec.
 - **Horizontal slicing:** all tests first, then all the code. One test → one implementation → repeat.
 
+**Untested code:** before changing it, pin current behavior with a characterization test at the seam. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
+
 Refactoring belongs to review (`review-change`), not to the red→green loop. When TDD is impractical for a step (pure config, generated code), say why and name the check that covers it.
 
-If a check fails unexpectedly, establish the cause before another change (`diagnose-bug` if stuck). Never weaken a test, loosen a strictness config, or add a suppression to make it pass.
+If a check fails unexpectedly, establish the cause before another change (`diagnose-bug` if stuck). Never weaken a test, loosen a strictness config, or add a suppression to make it pass ([INTEGRITY.md](INTEGRITY.md)).
 
 ## 3. One obvious behavioral home
 
@@ -73,6 +76,7 @@ Terse for routine progress; full sentences for design decisions, risks, irrevers
 4. **Simplicity:** can any added file, wrapper, or option be removed without loss?
 5. **Reuse:** each non-trivial new symbol searched (rule 9); no inlined domain values the repo externalizes (rule 10)?
 6. **Scope:** unrelated files intact; no new suppressions or loosened configs?
+7. **Integrity:** none of INTEGRITY I1–I14, or each deviation approved by the human?
 
 ## 6. Done
 
@@ -82,6 +86,7 @@ Done means the repo's check command passes and its output is shown (`AGENTS.md#E
 - **Why:** material choices or plan deviations.
 - **Reuse:** "called `X`", "extended `X`", or "new — searched <paths>".
 - **Verified:** the check command and its output, with evidence labels for important invariants.
+- **Shortcuts:** `none`, or each INTEGRITY item used, with the human's approval.
 - **Remaining:** risks and anything not run, with reasons.
 
 ## Examples

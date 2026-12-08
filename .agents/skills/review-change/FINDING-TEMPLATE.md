@@ -14,7 +14,7 @@ Before writing a finding, ask: was it introduced or materially affected by this 
 
 Severities:
 
-- **BLOCKING:** security, correctness, or data loss; a loosened strictness config; a new suppression without a reason; a plan contradiction that blocks safe implementation.
+- **BLOCKING:** security, correctness, or data loss; a loosened strictness config; a new suppression without a reason; an INTEGRITY item without recorded human approval; a plan contradiction that blocks safe implementation.
 - **IMPORTANT:** a substantial gap likely to cause defects; a SIMPLICITY default from `SKILL.md#Standards`.
 - **OPTIONAL:** a low-risk refinement. Omit nitpicks.
 
