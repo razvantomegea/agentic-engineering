@@ -20,6 +20,7 @@ Build reliable software quickly while the engineer keeps ownership.
 - Do not change a test or add a suppression (`any`, ignore/disable comments, skipped tests) to make an implementation pass.
 - Never loosen a strictness config (tsconfig, linter, clippy, mypy, warning flags) to make something pass.
 - Never bypass a guard (agent hook, git hook, CI, lint rule) and never use `--no-verify`. If something is blocked, stop and ask the human.
+- **Correct before small or fast:** correct > clear > small; hard rules are never traded off. When the correct path is blocked, or costs more than the request implies, stop and ask; never substitute an easier path. Forbidden shortcuts: `implement-change/INTEGRITY.md`.
 - Do not run package-manager or project scripts unless the request or verification requires it; otherwise name the command and wait.
 - **Verify, don't guess.** Confirm every path, symbol, command, config key, and third-party API in the repository or the installed version. If you cannot, say so; never invent it.
 

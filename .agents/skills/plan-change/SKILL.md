@@ -20,6 +20,7 @@ Planning is documentation-only (`AGENTS.md#Phase boundary`). If a required fact 
 
 ## 1. Discover the actual system
 
+- Restate the real problem behind the request in one line; the asked-for solution may not be it.
 - Locate the entry point, state owner, business decisions, side effects, dependencies, and current tests.
 - Trace **one representative user action** through the current system. Separate observed code from assumptions.
 - Record where each fact came from (`path#symbol` at the baseline commit). A third-party API is cited with its installed version and where the signature was read; never plan against a remembered API.
@@ -60,7 +61,7 @@ Challenge the design before writing it:
 2. What few operations must a caller understand? Is the module deep (DEEP-MODULES deletion test)?
 3. Who owns state, rules, side effects, failure handling?
 4. Can a foreseeable requirement change mainly in one place?
-5. Does the plan reuse code with the same meaning and generalize only a real second instance (rules 9–10)?
+5. Does the plan reuse code with the same meaning, generalize shared knowledge at its second instance, and look-alike code only at its third (rules 9–10)?
 6. Does this plan write less than the alternatives while staying correct and readable?
 
 ## 5. Test seams

@@ -42,6 +42,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-user-skills.ps1
 
 `AGENTS.md` is the permanent policy and the only home for the hard rules, request triage, workflow, phase boundary, evidence labels and definition of done. Keep it short. Product facts stay in each repo's README and `docs/`.
 
+Two contracts back it, both in `implement-change` and cited by number in reviews: [SIMPLICITY.md](.agents/skills/implement-change/SIMPLICITY.md) for the shape of code, and [INTEGRITY.md](.agents/skills/implement-change/INTEGRITY.md) for forbidden shortcuts. Correct beats small and fast: when the right path is blocked or costlier, the agent stops and asks.
+
 ## Workflow
 
 ```text

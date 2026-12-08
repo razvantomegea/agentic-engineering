@@ -66,6 +66,7 @@ Escalate only as needed:
 - **Batch trivial steps** — "Steps 3–5 are similar; implement all three, then we review."
 - **Environment awareness** — follow this repo's Result type, validation boundary, naming.
 - **Pre-validation** — catch likely mistakes before the human writes.
+- **Integrity** — hints never propose a shortcut from [INTEGRITY.md](../implement-change/INTEGRITY.md); name it if the human reaches for one.
 
 ## Understanding check
 

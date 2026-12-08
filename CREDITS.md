@@ -36,3 +36,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Engineering canon
+
+Concepts (no copied wording) in `SIMPLICITY.md` rules 10–15, `INTEGRITY.md`, `implement-change` and `plan-change` draw on: John Ousterhout, *A Philosophy of Software Design* (deep modules, defining errors out of existence); Hunt & Thomas, *The Pragmatic Programmer* (DRY of knowledge); Sandi Metz (the wrong abstraction); Bertrand Meyer (Design by Contract); Michael Feathers, *Working Effectively with Legacy Code* (characterization tests); Kent Beck, *Tidy First?* (structure apart from behavior); Winters, Manshreck & Wright, *Software Engineering at Google* (Hyrum's Law, coverage is not a target); Vladimir Khorikov, *Unit Testing* (resistance to refactoring); Jon Bentley, *Programming Pearls* (define the problem first); Martin Fowler (technical debt quadrant).

@@ -54,18 +54,18 @@ Do not modify production code until evidence supports a root cause, unless the e
 ## 4. Fix the class, not the case
 
 - The fix handles every input that shares the root cause. A guard tests the property that is wrong (`amount < 0`), never only the value that failed (`amount === -1`) unless that value is the whole class.
-- Forbidden: a special-case branch for one input when the cause is shared logic; suppressing the error for that case; a null check at the one crashing call site while other call sites still mishandle null.
+- Forbidden: a special-case branch for one input when the cause is shared logic; suppressing the error for that case; a null check at the one crashing call site while other call sites still mishandle null ([INTEGRITY](../implement-change/INTEGRITY.md) I1, I12).
 - Regression test at the correct seam: when the cause is shared logic, include at least one input from the class that was not the original trigger. When the class genuinely has one case, say why in one line.
 - **No correct seam exists** for a regression test: report that as a finding; don't force a test past the interface.
 - Covering the class needs changes outside scope: report it; don't widen silently.
 
 ## 5. Stop gate
 
-After two consecutive experiments with no useful progress, or when the next step would be a speculative production edit, stop and report the hypotheses, the evidence gathered, and the next experiment needed.
+After two consecutive experiments with no useful progress, or when the next step would be a speculative production edit, stop and report the hypotheses, the evidence gathered, and the next experiment needed. Never re-run a flaky loop until it happens to go green, or add retries or sleeps to hide it (I13).
 
 ## Completion
 
-Root cause; the fix and why it covers the whole class; the loop command now green; regression coverage; `[DEBUG-` grep returns nothing; what remains unverified.
+Root cause; the fix and why it covers the whole class; the loop command now green; regression coverage; `[DEBUG-` grep returns nothing; a `Shortcuts:` line (`none`, or each deviation INTEGRITY permits, with its approval); what remains unverified.
 
 ## Troubleshooting
 
