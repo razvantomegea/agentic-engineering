@@ -53,7 +53,7 @@ An explicit request for exhaustive planning uses the full template at any level.
 
 A meaningful feature has **one obvious place** for its central behavior and invariants. Extend an existing owner first (SIMPLICITY rule 9). New code starts as a plain function or module; a class must earn its place through state, lifecycle, transactions, or real multi-method cohesion (rule 1). Existing repository conventions win.
 
-Responsibility map when separation helps: `entry point → adapter if needed → feature owner → external boundary`. It is not a mandate for four files. Never automatically create `utils/`, `helpers/`, `factories/`, `strategies/`, or forwarding layers. Keep domain logic framework-independent where that simplifies the design; when a feature owner holds state, plan lifetime, observation, and cleanup.
+Responsibility map when separation helps: `entry point → adapter if needed → feature owner → external boundary`. It is not a mandate for four files. Prefer a modular-monolith vertical slice (thin cross-cutting skeleton + co-located feature slice, cohesive ~150–400 line modules) over horizontal layer sprawl or a new deployable service unless independent scaling or team ownership demands it. For legacy replacements, prefer incremental Strangler Fig behind an Anti-Corruption Layer with an explicit decommissioning step over a big-bang rewrite. Never automatically create `utils/`, `helpers/`, `factories/`, `strategies/`, or forwarding layers. Keep domain logic framework-independent where that simplifies the design; when a feature owner holds state, plan lifetime, observation, and cleanup.
 
 Challenge the design before writing it:
 
@@ -72,7 +72,7 @@ Prefer existing seams; use the highest seam that can observe the behavior; fewer
 
 Simulate implementing from the plan alone. Resolve every material "which file / what value / what on failure / how do I know?"
 
-READY only when: `OPEN QUESTIONS` is empty; every existing path, symbol and command is grounded in the baseline; every step has one check; the plan is on disk.
+READY only when: `OPEN QUESTIONS` is empty; every existing path, symbol and command is grounded in the baseline; touched non-functional constraints have measurable scenarios (*condition/load → required response → pass/fail threshold*, plus any traded-off attribute); every step has one check; the plan is on disk.
 
 - **L2:** this readiness gate is the author's self-check; then the human accepts. Run `review-change` in plan mode only if the human asks.
 - **L3:** independent `review-change` in plan mode; resolve BLOCKING and IMPORTANT before acceptance.

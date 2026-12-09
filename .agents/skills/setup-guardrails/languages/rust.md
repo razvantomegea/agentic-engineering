@@ -8,7 +8,7 @@ Check that the pinned toolchain supports each lint and attribute.
 - `#![forbid(unsafe_code)]` where possible; otherwise every `unsafe` block carries a `// SAFETY:` comment (clippy `undocumented_unsafe_blocks`).
 - No `unwrap`/`expect` in library code (clippy `unwrap_used`, `expect_used`; allowed in tests).
 - `#[expect(lint, reason = "...")]` instead of `#[allow]` (stable since Rust 1.81).
-- `cargo deny` only if the repo already uses it.
+- `cargo deny` (licenses/advisories) and workspace crate-boundary rules when the repo uses them.
 
 ## Forbidden silencing
 

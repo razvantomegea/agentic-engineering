@@ -14,11 +14,9 @@ metadata:
 
 ## Purpose
 
-Transfer ownership: the engineer can find, explain, and change the feature without the chat — including **why this shape is the least code that stays readable**.
+Transfer ownership so the engineer can find, explain, and change the feature later without reopening this chat — including **why this shape is the least code that stays readable**. Explain real implementation from code, not an invented narrative; do not teach syntax or enumerate every line.
 
-**When:** required at L2 only for risk domains (auth, payments, security, migrations, data loss, infra, money-moving APIs); always at L3 (`AGENTS.md#Workflow`). Otherwise only when the engineer asks.
-
-The engineer must be able to **find and understand the feature later without reopening the AI chat**. Explain real implementation from code, not an invented architectural narrative. Do not teach syntax or enumerate every line.
+**When:** required at L2 only for risk domains (auth, payments, security, migrations, data loss, infra, money-moving APIs); always at L3 (`AGENTS.md#Workflow`). Skip for trivial local changes; otherwise run only when asked.
 
 ## 1. Give a compact system map
 
@@ -54,7 +52,7 @@ After adequate answers, summarize in at most 8 short lines:
 
 `Feature -> behavioral home -> public API -> state owner -> external dependency -> verification -> first debugging location`.
 
-For trivial local changes, skip this process. For substantial architectural work, include a compact before/after map. Don't force a formal doc where it isn't useful.
+For substantial architectural work, include a compact before/after map. Don't force a formal doc where it isn't useful.
 
 ## Prerequisites
 
@@ -63,7 +61,6 @@ For trivial local changes, skip this process. For substantial architectural work
 ## Limitations
 
 - Not a coding phase — do not implement during handoff.
-- Skip for trivial local changes.
 - Passive reading of an explanation is not ownership.
 
 ## Troubleshooting

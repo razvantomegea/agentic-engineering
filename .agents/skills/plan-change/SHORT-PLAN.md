@@ -14,6 +14,9 @@ Decisions record: docs/decisions/<YYYY-MM-DD>-<slug>.md
 ## Preserve
 - <behavior, contract or API that must not change>
 
+## Constraints (if touched)
+- <condition/load [normal or degraded] → required response → pass/fail threshold; traded-off attribute>
+
 ## Decisions
 - D-01 <choice> — <why>; <cost>   (answered by <human>, <date>)
 

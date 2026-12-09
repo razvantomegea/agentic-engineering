@@ -8,6 +8,7 @@ Verify rule codes and options against the installed tool versions.
 - `mypy --strict` or pyright `strict` on new and changed modules (per-module overrides for legacy; record them in `docs/guardrails.md`).
 - pytest.
 - Pin the interpreter in `.python-version`; use uv only if the repo already does.
+- Boundaries (multi-module repos): enforce import directionality with `import-linter` or the repo's architecture-test tool.
 
 ## Forbidden silencing
 

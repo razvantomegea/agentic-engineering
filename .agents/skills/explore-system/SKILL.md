@@ -14,9 +14,7 @@ metadata:
 
 ## Purpose
 
-Map what already exists so later work writes **less new code** and reuses the right home. No implementation.
-
-Purpose: prevent coding before understanding what is already there.
+Map what already exists before coding so later work writes **less new code** and reuses the right home. Read/inspect only — no implementation or speculative cleanups.
 
 ## Questions to answer
 
@@ -29,10 +27,7 @@ Purpose: prevent coding before understanding what is already there.
 - What are the relevant boundaries?
 - What might this change break?
 - What can we reuse or extend instead of creating?
-
-## Critical rule
-
-**No implementation during exploration.** Do not refactor "while looking."
+- For brownfield/refactor work: what do recent git churn and co-changed files reveal about hotspots and hidden change coupling?
 
 ## Output format
 
@@ -75,7 +70,6 @@ Prefer repository inspection over assumptions: cite `path#symbol` for each entry
 
 ## Limitations
 
-- Read/inspect only — no production edits, no speculative cleanups.
 - Do not expand into full `plan-change` unless asked or complexity requires it.
 
 ## Troubleshooting

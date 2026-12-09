@@ -20,7 +20,7 @@ Sequence the workflow in `AGENTS.md#Workflow`; child skills own every detail. L0
 2. **Plan:** `plan-change` question rounds → `SHORT-PLAN.md` saved on disk.
 3. **Self-check:** the plan-change readiness gate; open questions go back to round 2.
 4. **Accept:** the human accepts the plan revision. No acceptance, no code.
-5. **Build:** `implement-change` with TDD at the agreed seams.
+5. **Build:** `implement-change` in small tested slices at the agreed seams.
 6. **Check:** the repo's check command passes; show its output. Failures → `diagnose-bug`.
 7. **Review:** `review-change` in implementation mode with fresh context; supply plan, diff, check output.
 8. **Fix:** resolve BLOCKING and IMPORTANT findings, then re-run check.

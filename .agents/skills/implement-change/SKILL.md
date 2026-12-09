@@ -2,8 +2,8 @@
 name: implement-change
 description: >-
   Use during implementation, not planning-only or review-only work. Builds
-  accepted changes test-first with least code, one behavioral home, and a
-  passing check command.
+  accepted changes in small tested slices (red-first by default) with least
+  code, one behavioral home, and a passing check.
 metadata:
   author: Razvan Tomgea
   version: "2.0.0"
@@ -30,32 +30,32 @@ Ship the accepted change with the **least code** that stays correct, verifiable,
 2. Inspect the owner, direct callers, interfaces, existing tests at the agreed seams. Targeted reads; expand only when evidence justifies it.
 3. Read complete functions when snippets would hide control flow or side effects.
 
-## 2. TDD loop (one vertical slice per cycle)
+## 2. Test loop (one vertical slice per cycle)
 
 For each plan step:
 
 1. **Locate** the edit point; before adding a non-trivial function, type, or constant, run the reuse scan (SIMPLICITY rule 9).
-2. **Red:** write one test at an agreed seam that fails for the right reason. Run it and see it fail.
-3. **Green:** write only enough code to pass it. No anticipated features.
+2. **Red** (default for clear specs and always for bug fixes): write one test at an agreed seam that fails for the right reason. Run it and see it fail.
+3. **Green:** write only enough code to pass it. No anticipated features. (For exploratory or UI slices, disciplined iterative test-last inside the same small vertical slice is acceptable.)
 4. **Repeat** for the next behavior in the step, then run the step's check and record the result against the step.
 
 Tests go only at the seams the plan agreed. A new seam is a plan change: ask.
 
 Reject these anti-patterns:
 
-- **Implementation-coupled tests:** mocking internal collaborators (use the real one or a fake; mock only boundaries the process does not own: network, clock, third-party APIs), testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
+- **Implementation-coupled tests:** mocking internal collaborators (use the real one, an in-process integration test against real routes/schemas/test DB, or a fake; mock only boundaries the process does not own: network, clock, third-party APIs), testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
 - **Tautological tests:** the expected value is computed the same way the code computes it. Expected values come from an independent source: a literal, a worked example, the spec.
-- **Horizontal slicing:** all tests first, then all the code. One test → one implementation → repeat.
+- **Horizontal slicing:** all tests first, then all the code (or all the code first, then all the tests). One small vertical slice at a time → repeat.
 
 **Untested code (L1+; L0 is implement → check):** before changing it, pin the behavior that must stay unchanged with a characterization test at the seam, and add a regression test for the required new behavior; never pin the incorrect behavior being changed. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
 
-Refactoring belongs to review (`review-change`), not to the red→green loop. When TDD is impractical for a step (pure config, generated code), say why and name the check that covers it.
+Keep structural tidying/refactoring in its own step or commit separate from the behavioral change (SIMPLICITY rule 13); `review-change` is read-only and only flags defects for a later `implement-change` pass. When tests are impractical for a step (pure config, generated code), say why and name the check that covers it.
 
 If a check fails unexpectedly, establish the cause before another change (`diagnose-bug` if stuck). Never weaken a test, loosen a strictness config, or add a suppression to make it pass ([INTEGRITY.md](INTEGRITY.md)).
 
 ## 3. One obvious behavioral home
 
-Existing conventions win. Keep a feature's rules, invariants, validation, transitions and failures close when cohesive. Extend an existing owner with a small public API; new code starts in its simplest form (rule 1). Every new file must repay its navigation cost. No god managers, pass-through adapters, or unrelated refactors.
+Existing conventions win. Keep a feature's rules, invariants, validation, transitions and failures close when cohesive. Extend an existing owner with a small public API; new code starts in its simplest form (rule 1). Every new file must repay its navigation cost. Aim for cohesive modules (~150–400 lines) split along real responsibilities—no god managers, 20-line micro-files, pass-through adapters, or unrelated refactors.
 
 Framework adapters handle UI, transport, scheduling, or lifecycle; one explicit state owner with reliable observation and cleanup.
 

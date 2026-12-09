@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [engineering, guardrails, ci, lint]
+  tags: engineering, guardrails, ci, lint
 ---
 
 # Setup Guardrails
@@ -21,7 +21,7 @@ Change no files. Detect and report:
 1. **Languages, toolchains and versions** (lockfiles, `.nvmrc`/`.node-version`, `.python-version`, `rust-toolchain.toml`, `CMakePresets.json`, compilers).
 2. **Existing tools:** formatters, linters, type checkers, test runners, boundary tools, git-hook managers (husky, lefthook, pre-commit), CI (`.github/workflows/`, `.gitlab-ci.yml`, others), secret scanners.
 3. **Check-like commands** already present (`package.json` scripts, `justfile`, `Makefile`, `tox`/`nox`, `cargo` aliases).
-4. **Gaps** against each relevant pack in [languages/](languages/): [typescript.md](languages/typescript.md), [python.md](languages/python.md), [rust.md](languages/rust.md), [cpp.md](languages/cpp.md), and [boundaries.md](languages/boundaries.md) when two languages call each other.
+4. **Gaps** against each relevant pack in [languages/](languages/): [typescript.md](languages/typescript.md), [python.md](languages/python.md), [rust.md](languages/rust.md), [cpp.md](languages/cpp.md), and [boundaries.md](languages/boundaries.md) when two languages call each other or across network/service API contract seams (e.g. OpenAPI, Protobuf, JSON Schema, including same-language TypeScript clients and services).
 5. **Exact files** to create or modify, with a one-line purpose each.
 6. **Baseline strategy** for legacy violations (below) and the **risks** (CI time, noisy legacy, Windows support).
 
