@@ -49,6 +49,39 @@ test('blocks dangerous git and publish commands', () => {
     'git restore ./': 'git-restore-all',
     'git restore ././': 'git-restore-all',
     'git -C . restore ./': 'git-restore-all',
+    'git checkout "."': 'git-checkout-all',
+    "git checkout '.'": 'git-checkout-all',
+    'git checkout "./"': 'git-checkout-all',
+    'git checkout -- "."': 'git-checkout-all',
+    'git checkout HEAD -- "."': 'git-checkout-all',
+    'git -C . checkout "."': 'git-checkout-all',
+    'git restore "."': 'git-restore-all',
+    'git restore --source=HEAD "."': 'git-restore-all',
+    'git restore "*"': 'git-restore-all',
+    'git checkout -- "*"': 'git-checkout-all',
+    'git restore :/': 'git-restore-all',
+    'git checkout :/': 'git-checkout-all',
+    'git restore ":(top)"': 'git-restore-all',
+    'git restore ":(top)*"': 'git-restore-all',
+    'git restore -- src/../.': 'git-restore-all',
+    'git checkout -f': 'git-checkout-all',
+    'git checkout -f HEAD': 'git-checkout-all',
+    'git checkout -f main': 'git-checkout-all',
+    'git checkout -f v1.2.3': 'git-checkout-all',
+    'git checkout -f origin/main': 'git-checkout-all',
+    'git checkout -fb feature': 'git-checkout-all',
+    'git switch -f main': 'git-switch-discard',
+    'git switch --discard-changes main': 'git-switch-discard',
+    'git reset --h': 'git-reset-hard',
+    'git reset --ha': 'git-reset-hard',
+    'git reset --har': 'git-reset-hard',
+    'git reset \\\n  --hard': 'git-reset-hard',
+    'git checkout \\\n  .': 'git-checkout-all',
+    'git clean \\\n  -fd': 'git-clean-force',
+    'git branch \\\n  -D feature': 'git-branch-delete',
+    'sudo -n rm -rf src': 'recursive-delete',
+    'sudo -u root rm -rf src': 'recursive-delete',
+    'sudo -n FOO=1 rm -rf src': 'recursive-delete',
     'pnpm publish': 'publish',
     'cargo publish --dry-run': 'publish',
     'twine upload dist/*': 'publish',
@@ -77,6 +110,22 @@ test('allows everyday commands', () => {
     'git restore src/a.ts',
     'git restore ./src',
     'git reset --soft HEAD',
+    'git reset --mixed',
+    'git reset --help',
+    'git reset --he',
+    'git switch main',
+    'git switch -c feature',
+    'git switch --detach main',
+    'git checkout "./src"',
+    'git checkout "src/a.ts"',
+    'git checkout :/src',
+    'git checkout ".."',
+    'git restore ./src/../tracked.txt',
+    'git checkout -f ./src/a.ts',
+    'git checkout -f HEAD -- src/a.ts',
+    'git commit -m "checkout ."',
+    'git commit -m "reset --hard"',
+    'sudo -n rm -rf node_modules',
     'npm test',
     'cat README.md',
     'cat .env.example',
@@ -87,7 +136,7 @@ test('allows everyday commands', () => {
 });
 
 test('blocks printing env and key files', () => {
-  for (const command of ['cat .env', 'cat config/.env.local', 'type .env', 'Get-Content .env.production', 'head -n 5 server.pem']) {
+  for (const command of ['cat .env', 'cat config/.env.local', 'type .env', 'Get-Content .env.production', 'head -n 5 server.pem', 'sudo cat .env', 'sudo -n head .env']) {
     assert.equal(rule(bash(command)), 'print-env', command);
   }
 });
@@ -125,6 +174,13 @@ test('PowerShell Remove-Item and Windows paths', () => {
   assert.equal(bash('Remove-Item -Recurse -Force node_modules', winRoot), null);
   assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);
   assert.equal(rule(bash('Remove-Item -Recurse -Force src', winRoot)), 'recursive-delete');
+  assert.equal(rule(bash('Remove-Item -r -Force src', winRoot)), 'recursive-delete');
+  assert.equal(rule(bash('Remove-Item -R -Force C:\\work\\app\\src', winRoot)), 'recursive-delete');
+  assert.equal(rule(bash('Remove-Item -Recurse:$true -Force:$true src', winRoot)), 'recursive-delete');
+  assert.equal(rule(bash('ri -r -fo src', winRoot)), 'recursive-delete');
+  assert.equal(rule(bash('del -r -Force src', winRoot)), 'recursive-delete');
+  assert.equal(bash('Remove-Item -r -Force node_modules', winRoot), null);
+  assert.equal(bash('Remove-Item -r -Force C:\\work\\app\\dist', winRoot), null);
   assert.equal(rule(bash('Remove-Item -Path C:\\Users\\me -Recurse -Force', winRoot)), 'recursive-delete');
   assert.equal(rule(bash('rm -Recurse -Force ..\\other', winRoot)), 'recursive-delete');
   assert.equal(bash('Remove-Item -Recurse old.txt', winRoot), null, 'not forced');
