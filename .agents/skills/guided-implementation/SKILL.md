@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [engineering, teaching, implementation]
+  tags: engineering, teaching, implementation
 ---
 
 # Guided Implementation

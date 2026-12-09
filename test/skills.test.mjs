@@ -95,6 +95,10 @@ test('every skill has valid frontmatter with matching name', () => {
     const parsed = parseFrontmatter(raw);
     assert.equal(parsed.ok, true, `${name}: ${parsed.error}`);
     assert.equal(parsed.fields.name, name, `${name}: name must equal directory`);
+    assert.ok(
+      !/^\s+tags:\s*\[/m.test(raw.slice(0, raw.indexOf('\n---', 4))),
+      `${name}: metadata.tags must be a scalar string, not a YAML list`,
+    );
   }
 });
 

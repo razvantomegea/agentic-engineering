@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [teaching, practice, frontend]
+  tags: teaching, practice, frontend
 ---
 
 # Frontend Manual Practice

@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [engineering, audit, agent-setup]
+  tags: engineering, audit, agent-setup
 ---
 
 # Audit Agent Setup

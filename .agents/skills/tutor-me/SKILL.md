@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [teaching, tutor, practice]
+  tags: teaching, tutor, practice
 disable-model-invocation: true
 ---
 

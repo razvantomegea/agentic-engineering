@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "2.0.0"
-  tags: [engineering, routing, process]
+  tags: engineering, routing, process
 ---
 
 # Engineering Copilot

@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "2.0.0"
-  tags: [engineering, planning, design]
+  tags: engineering, planning, design
 ---
 
 # Plan Change — One Obvious Home for the Feature
@@ -72,7 +72,7 @@ Prefer existing seams; use the highest seam that can observe the behavior; fewer
 
 Simulate implementing from the plan alone. Resolve every material "which file / what value / what on failure / how do I know?"
 
-READY only when: `OPEN QUESTIONS` is empty; every existing path, symbol and command is grounded in the baseline; every step has one check; the plan is on disk.
+READY only when: `OPEN QUESTIONS` is empty; every existing path, symbol and command is grounded in the baseline; touched non-functional constraints have measurable scenarios (*condition/load → required response → pass/fail threshold*, plus any traded-off attribute); every step has one check; the plan is on disk.
 
 - **L2:** this readiness gate is the author's self-check; then the human accepts. Run `review-change` in plan mode only if the human asks.
 - **L3:** independent `review-change` in plan mode; resolve BLOCKING and IMPORTANT before acceptance.

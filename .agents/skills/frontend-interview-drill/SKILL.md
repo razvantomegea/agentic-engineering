@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [teaching, interview, frontend]
+  tags: teaching, interview, frontend
 ---
 
 # Frontend interview drill

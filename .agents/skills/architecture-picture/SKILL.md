@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "1.0.0"
-  tags: [engineering, architecture, visualization]
+  tags: engineering, architecture, visualization
 ---
 
 # Architecture Picture
