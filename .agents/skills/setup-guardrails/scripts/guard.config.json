@@ -52,6 +52,7 @@
     { "id": "ts-ignore", "pattern": "@ts-ignore\\b", "message": "Use @ts-expect-error with a description, or fix the type" },
     { "id": "ts-nocheck", "pattern": "@ts-nocheck\\b", "message": "Do not disable type checking for a file" },
     { "id": "eslint-disable", "pattern": "eslint-disable(?:-next-line|-line)?\\b(?![^\\n]*\\s--\\s+\\S)", "message": "eslint-disable needs a reason: `-- <reason>`" },
+    { "id": "oxlint-disable", "pattern": "oxlint-disable(?:-next-line|-line)?\\b(?![^\\n]*\\s--\\s+\\S)", "message": "oxlint-disable needs a reason: `-- <reason>`" },
     { "id": "biome-ignore", "pattern": "biome-ignore(?:-all|-start|-end)?\\b[^:\\n]*$", "message": "biome-ignore needs a reason after the colon" },
     { "id": "type-ignore", "pattern": "#\\s*type:\\s*ignore(?!\\[)", "message": "Use # type: ignore[code], or fix the type" },
     { "id": "noqa", "pattern": "#\\s*noqa\\b(?!:)", "message": "Use # noqa: <code>, or fix the lint" },

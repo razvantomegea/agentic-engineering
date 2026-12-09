@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "2.0.0"
-  tags: engineering, planning, design
+  tags: [engineering, planning, design]
 ---
 
 # Plan Change — One Obvious Home for the Feature
@@ -53,7 +53,7 @@ An explicit request for exhaustive planning uses the full template at any level.
 
 A meaningful feature has **one obvious place** for its central behavior and invariants. Extend an existing owner first (SIMPLICITY rule 9). New code starts as a plain function or module; a class must earn its place through state, lifecycle, transactions, or real multi-method cohesion (rule 1). Existing repository conventions win.
 
-Responsibility map when separation helps: `entry point → adapter if needed → feature owner → external boundary`. It is not a mandate for four files. Never automatically create `utils/`, `helpers/`, `factories/`, `strategies/`, or forwarding layers. Keep domain logic framework-independent where that simplifies the design; when a feature owner holds state, plan lifetime, observation, and cleanup.
+Responsibility map when separation helps: `entry point → adapter if needed → feature owner → external boundary`. It is not a mandate for four files. Prefer a modular-monolith vertical slice (thin cross-cutting skeleton + co-located feature slice, cohesive ~150–400 line modules) over horizontal layer sprawl or a new deployable service unless independent scaling or team ownership demands it. For legacy replacements, prefer incremental Strangler Fig behind an Anti-Corruption Layer with an explicit decommissioning step over a big-bang rewrite. Never automatically create `utils/`, `helpers/`, `factories/`, `strategies/`, or forwarding layers. Keep domain logic framework-independent where that simplifies the design; when a feature owner holds state, plan lifetime, observation, and cleanup.
 
 Challenge the design before writing it:
 

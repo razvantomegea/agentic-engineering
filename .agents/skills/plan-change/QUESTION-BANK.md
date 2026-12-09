@@ -74,7 +74,7 @@ Inspect existing ownership before asking design questions. Present concrete opti
 - What exact request/response shapes and error variants cross each boundary? Which existing consumers must still work?
 - Where are validation and authorization enforced? What can the client safely assume about the server?
 - Which entity owns data? What constraints, nullability, uniqueness, and deletion rules apply?
-- Are writes transactional? What remains after a partial write, and how is it repaired?
+- Are writes transactional? What concurrent write anomalies (lost updates, write skew, locking/versioning), partial-write repairs, durable multi-step workflows, or clock/ordering assumptions apply?
 - Are schema changes, backfills, cache invalidation, or API version changes necessary? What deployment order preserves compatibility?
 - How should existing records behave when newly required data is absent? Can older clients still read/write safely?
 
@@ -84,16 +84,16 @@ Inspect existing ownership before asking design questions. Present concrete opti
 - What if the user changes input, navigates away, or switches account while work is pending?
 - Which operations can overlap? Are they queued, cancelled, deduplicated, rejected, or allowed concurrently?
 - What happens after timeout, cancellation, rate limiting, provider outage, malformed response, or partial success?
-- Which errors are retryable? What retry count, delay, timeout, and idempotency scope apply?
+- Which errors are retryable? What retry count, backoff with jitter, timeout, idempotency scope, circuit breaker/degraded fallback, and bulkhead/queue bounds apply to remote dependencies?
 - What recovery is automatic versus initiated by the user? What data or intent must survive a retry?
 
 ## 7. Security, privacy, performance, and operations
 
-- Which trust boundaries and permissions apply to each action? What must fail for an unauthorized actor?
+- Which trust boundaries and permissions apply to each action? For risk domains or trust-boundary changes, sweep **STRIDE**: Spoofing (AuthN), Tampering (integrity/signatures), Repudiation (immutable audit trail), Information Disclosure, DoS (rate/payload/queue limits), and Elevation of Privilege (AuthZ).
 - Could input, logs, errors, analytics, or cached data expose sensitive values? What must be omitted or redacted?
-- What are the expected data sizes, request rates, latency needs, and resource/cost limits? What evidence supports them?
+- What are the expected data sizes, request rates, latency needs, and resource/cost limits? Express touched NFRs as measurable scenarios (*condition/load [normal or degraded] → required response → pass/fail threshold*, plus traded-off attributes) and cite supporting evidence.
 - Expected call volume, unit cost, and ceiling for third-party/paid/data-heavy paths — what happens when the ceiling is hit?
-- What production signal (log, metric, alert, or user-visible symptom) shows success vs failure, and who watches it?
+- What production signal (high-cardinality structured event/trace correlation fields, metric, SLO burn-rate alert, or user-visible symptom) shows success vs failure, and who watches it?
 - Is rollout immediate or staged? Who enables the feature, and what signal triggers stopping or reverting?
 - Can rollback restore code and data safely? Which effects are irreversible, and what recovery is required?
 

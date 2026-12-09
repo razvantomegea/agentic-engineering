@@ -14,11 +14,7 @@ metadata:
 
 ## Purpose
 
-Shrink agent context to a minimal high-signal setup — fewer redundant instructions, clearer skills, preserved human ownership. Prefer deleting instruction surface over adding it.
-
-Reset this repository's AI-agent configuration toward a minimal, high-signal setup.
-
-Your goal is NOT to add more instructions. Your goal is to reduce context, remove redundancy, and leave a small agentic engineering system that helps ship quickly while preserving human understanding and ownership.
+Reset this repository's AI-agent configuration to a minimal, high-signal setup — shrink context, remove redundancy, and preserve human understanding and ownership. Prefer deleting instruction surface over adding it.
 
 ## Step 1 — Audit
 
@@ -49,7 +45,7 @@ Target architecture:
 
 Permanent AGENTS.md must NOT become a knowledge dump. Prefer references and discoverability. Agents should inspect the repository when information can be reliably discovered.
 
-Canonical workflow skills (user-level or `.agents/skills/`): `explore-system`, `plan-change`, `implement-change`, `guided-implementation`, `diagnose-bug`, `review-change`, `engineering-handoff`, `ship-change`, `retro`, `setup-guardrails`.
+Canonical workflow skills (user-level or `.agents/skills/`): `engineering-copilot`, `explore-system`, `plan-change`, `implement-change`, `guided-implementation`, `diagnose-bug`, `review-change`, `engineering-handoff`, `ship-change`, `audit-agent-setup`, `retro`, `setup-guardrails`.
 
 ## Step 3 — Preserve only what matters
 

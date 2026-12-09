@@ -14,9 +14,7 @@ metadata:
 
 ## Purpose
 
-Help the human write the **least necessary, most readable** code for the plan — agent guides, human types. Prefer minimal scaffold over dumped solutions. Align with [SIMPLICITY.md](../implement-change/SIMPLICITY.md).
-
-Use when an implementation plan already exists and the human wants to write the code with the agent as wingman.
+Help the human write the **least necessary, most readable** code for an existing plan — agent guides, human types. Prefer minimal scaffold over dumped solutions; never generate complete features unless explicitly asked. Align with [SIMPLICITY.md](../implement-change/SIMPLICITY.md).
 
 ```text
 plan-change → guided-implementation → human writes ↔ agent guides → review-change / engineering-handoff
@@ -26,8 +24,6 @@ plan-change → guided-implementation → human writes ↔ agent guides → revi
 - **`guided-implementation`** — plan exists; human types; agent guides
 - **`tutor-me`** — never edit/run
 - **`frontend-manual-practice`** — deliberate frontend practice, not shipping a planned feature
-
-Do **not** implement the complete feature unless explicitly asked.
 
 ## Role
 
@@ -45,7 +41,7 @@ One small coherent step at a time (batch related trivial steps when useful):
 6. **Human implements**
 7. **Review and continue** — review, answer, diagnose, update plan if understanding changed
 
-Rules: do not dump many non-trivial steps at once; do not generate entire files/features by default; provide just enough scaffold; a coherent step may touch multiple files; do not blindly follow a stale plan — discuss better approaches; explanations proportional to difficulty.
+Rules: do not dump many non-trivial steps at once; provide just enough scaffold; a coherent step may touch multiple files; do not blindly follow a stale plan — discuss better approaches; explanations proportional to difficulty.
 
 ## Hint ladder (when stuck)
 
@@ -86,7 +82,6 @@ We already have the plan. Guide me through building it efficiently while I remai
 
 ## Limitations
 
-- Do not dump complete features/files unless explicitly asked.
 - Do not run ahead of the human's understanding of important behavior.
 - Not for agent-authored implementation (`implement-change`) or tutor-only mode (`tutor-me`).
 

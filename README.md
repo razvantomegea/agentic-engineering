@@ -48,8 +48,8 @@ Two contracts back it, both in `implement-change` and cited by number in reviews
 
 ```text
 L0 trivial        implement → check
-L1 normal         inline plan (≤10 lines) → build (tests first) → check → review if risky
-L2 significant    plan-change (rounds + SHORT plan) → self-check → accept → implement-change (TDD)
+L1 normal         inline plan (≤10 lines) → build (small tested slices) → check → review if risky
+L2 significant    plan-change (rounds + SHORT plan) → self-check → accept → implement-change
                   → check → review-change (fresh context) → fix → handoff only for risk domains
 L3 architectural  as L2 + full plan template + plan review + ADR + handoff always
 Any failure       diagnose-bug
@@ -67,7 +67,7 @@ Canonical source: `.agents/skills/`.
 | `engineering-copilot` | core | Unsure what's next; routes |
 | `explore-system` | core | Map unfamiliar code; no edits |
 | `plan-change` | core | Question rounds + short (L2) or full (L3) plan |
-| `implement-change` | core | Build the accepted plan with TDD |
+| `implement-change` | core | Build the accepted plan in small tested slices |
 | `guided-implementation` | core | Human writes the code; agent guides |
 | `diagnose-bug` | core | Feedback loop → hypotheses → root-cause fix |
 | `review-change` | core | Plan readiness or diff review, two axes |

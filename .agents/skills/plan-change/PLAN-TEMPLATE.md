@@ -22,7 +22,7 @@ Title · level · status (DRAFT / BLOCKED / READY / ACCEPTED) · revision · bas
 - Problem, affected actor, trigger, and desired result in two to four sentences.
 - Requirements `R-01…`: exact behavior with observable acceptance criteria and a representative input → output.
 - **Preserve:** behavior and contracts that must not change.
-- Non-goals, and the constraints the change touches (security, data, compatibility, performance, cost).
+- Non-goals, and the constraints the change touches (security, data, compatibility, performance, cost). At L2–L3, express touched non-functional constraints as measurable scenarios (*condition/load [normal or degraded] → required response → pass/fail threshold*, plus any traded-off attribute).
 - Risks and rollout: irreversible effects, deployment order, migration or backfill, flags, rollback and data recovery, residual risk. For a local reversible change, one line saying why none is needed. Rollout actions are steps in §6.
 
 ## 2. Before → after

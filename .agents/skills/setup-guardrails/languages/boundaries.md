@@ -1,6 +1,6 @@
 # Cross-language boundaries pack
 
-Applies when TypeScript calls Rust or C++ (N-API, napi-rs, wasm-bindgen) or Python calls Rust or C++ (PyO3, pybind11, nanobind).
+Applies to in-process FFI when TypeScript calls Rust or C++ (N-API, napi-rs, wasm-bindgen) or Python calls Rust or C++ (PyO3, pybind11, nanobind), and to network/service API contract seams (OpenAPI, Protobuf, JSON Schema).
 
 ## Rules
 
@@ -12,6 +12,11 @@ Applies when TypeScript calls Rust or C++ (N-API, napi-rs, wasm-bindgen) or Pyth
 - **Threading is explicit:** release the GIL for long Python calls; never block the Node main thread (use async work or worker threads).
 - **Pin toolchain and ABI versions** (N-API version, Python `abi3` / limited API).
 - **Contract tests run from the calling language** at the boundary seam.
+
+## Network / Service API Seams
+
+- **Schema is the single source of truth** (OpenAPI, Protobuf, JSON Schema): emit from the owning service and generate typed clients instead of sharing runtime DTO packages across the network boundary.
+- **Generated clients are never hand-edited** and are verified unchanged/compatible inside the check command.
 
 ## Forbidden silencing
 

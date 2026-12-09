@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "2.0.0"
-  tags: engineering, implementation, simplicity
+  tags: [engineering, implementation, simplicity]
 ---
 
 # Implement Change — Correct Code, Minimum Waste
@@ -43,19 +43,19 @@ Tests go only at the seams the plan agreed. A new seam is a plan change: ask.
 
 Reject these anti-patterns:
 
-- **Implementation-coupled tests:** mocking internal collaborators (use the real one or a fake; mock only boundaries the process does not own: network, clock, third-party APIs), testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
+- **Implementation-coupled tests:** mocking internal collaborators (use the real one, an in-process integration test against real routes/schemas/test DB, or a fake; mock only boundaries the process does not own: network, clock, third-party APIs), testing private methods, asserting through a side channel (querying the DB instead of the interface). Tell: the test breaks on a refactor that keeps behavior.
 - **Tautological tests:** the expected value is computed the same way the code computes it. Expected values come from an independent source: a literal, a worked example, the spec.
 - **Horizontal slicing:** all tests first, then all the code. One test → one implementation → repeat.
 
 **Untested code (L1+; L0 is implement → check):** before changing it, pin the behavior that must stay unchanged with a characterization test at the seam, and add a regression test for the required new behavior; never pin the incorrect behavior being changed. **Properties:** when the repo already has a property-testing library, prefer a property (round-trip, idempotence, invariant) for logic with many inputs. **Coverage** is a signal, never a target.
 
-Refactoring belongs to review (`review-change`), not to the red→green loop. When TDD is impractical for a step (pure config, generated code), say why and name the check that covers it.
+Keep structural tidying/refactoring in its own step or commit separate from the behavioral change (SIMPLICITY rule 13); `review-change` is read-only and only flags defects for a later `implement-change` pass. Default to red→green TDD for clear specs and always for bug fixes (`diagnose-bug`); for exploratory or UI slices, disciplined iterative test-last (ITL) inside the same small vertical slice is acceptable (never horizontal slicing). When tests are impractical for a step (pure config, generated code), say why and name the check that covers it.
 
 If a check fails unexpectedly, establish the cause before another change (`diagnose-bug` if stuck). Never weaken a test, loosen a strictness config, or add a suppression to make it pass ([INTEGRITY.md](INTEGRITY.md)).
 
 ## 3. One obvious behavioral home
 
-Existing conventions win. Keep a feature's rules, invariants, validation, transitions and failures close when cohesive. Extend an existing owner with a small public API; new code starts in its simplest form (rule 1). Every new file must repay its navigation cost. No god managers, pass-through adapters, or unrelated refactors.
+Existing conventions win. Keep a feature's rules, invariants, validation, transitions and failures close when cohesive. Extend an existing owner with a small public API; new code starts in its simplest form (rule 1). Every new file must repay its navigation cost. Aim for cohesive modules (~150–400 lines) split along real responsibilities—no god managers, 20-line micro-files, pass-through adapters, or unrelated refactors.
 
 Framework adapters handle UI, transport, scheduling, or lifecycle; one explicit state owner with reliable observation and cleanup.
 

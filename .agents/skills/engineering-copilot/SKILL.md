@@ -31,7 +31,7 @@ Levels, workflow and hard rules live in `AGENTS.md`; this skill only picks the n
 | Refactor | name the problem, preserved behavior, equivalence check | Not for aesthetics alone |
 | Technical debt | ACTIVE PAIN / LIKELY FUTURE PAIN / COSMETIC | Fix active pain first |
 | Performance | measure → bottleneck → hypothesis → change → measure | No unmeasured intuition |
-| Legacy code | why it exists, hidden consumers | Characterization tests before big edits |
+| Legacy code | why it exists, hidden consumers | Characterization tests before edits; Strangler Fig + ACL + decommissioning for replacements |
 | Unclear requirements | KNOWN / ASSUMED / UNKNOWN | Don't invent product behavior |
 | No enforced checks in repo | `setup-guardrails` | User-invoked |
 | Session went wrong | `retro` | User-invoked |

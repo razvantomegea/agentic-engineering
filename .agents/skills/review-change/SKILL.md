@@ -7,7 +7,7 @@ description: >-
 metadata:
   author: Razvan Tomgea
   version: "2.0.0"
-  tags: engineering, review, quality
+  tags: [engineering, review, quality]
 ---
 
 # Review Change — Prove What You Can, Challenge What You Cannot
@@ -40,8 +40,8 @@ Missing or partial requirements, behavior nobody asked for, contracts that look 
 
 Sources, in order: documented repo standards; [INTEGRITY.md](../implement-change/INTEGRITY.md); [SIMPLICITY.md](../implement-change/SIMPLICITY.md); the language packs for languages in the diff only (`setup-guardrails/languages/<language>.md` and `boundaries.md` when the diff crosses languages); the smell baseline. Skip anything tooling already enforces.
 
-- **BLOCKING:** any loosened strictness config (tsconfig, linter, clippy, mypy, warning flags) or a new suppression without a reason (`@ts-ignore`, bare `eslint-disable`, `# type: ignore` without a code, bare `# noqa`, `#[allow(`, `NOLINT` without a check, `.only(`, `.skip(`); any INTEGRITY item except I8, I11, I12 (Spec) that its Deviations rule does not permit ([INTEGRITY.md](../implement-change/INTEGRITY.md)). Missing check output alone stays VERIFICATION PENDING (§5); a claim of passing without it is I10.
-- **IMPORTANT by default:** new surface that should have been reuse/extend/delete (north star, rule 1); speculative structure (rule 1); normal flow not followable top-to-bottom (rule 2); code shortened to save tokens (rule 7); missed reuse of non-trivial logic, naming the existing symbol (rule 9); a bug fix that handles only the triggering value (rule 10; Spec when a sibling input still fails); boundary or invariant gaps (rule 11); a comment the diff touches or invalidates left wrong (rule 12); an unflagged observable behavior change (rule 14; Spec when a caller breaks); a shared abstraction grown per-caller flags (rule 15); a diff over ~400 changed lines (recommend a split); one mixing structural and behavioral changes (rule 13).
+- **BLOCKING:** any loosened strictness config (tsconfig, linter, clippy, mypy, warning flags) or a new suppression without a reason (per the language pack's `Forbidden silencing` list in `setup-guardrails/languages/`); any INTEGRITY item except I8, I11, I12 (Spec) that its Deviations rule does not permit ([INTEGRITY.md](../implement-change/INTEGRITY.md)). Missing check output alone stays VERIFICATION PENDING (§5); a claim of passing without it is I10.
+- **IMPORTANT by default:** new surface that should have been reuse/extend/delete (north star, rule 1); speculative structure (rule 1); normal flow not followable top-to-bottom (rule 2); code shortened to save tokens (rule 7); missed reuse of non-trivial logic, naming the existing symbol (rule 9); a bug fix that handles only the triggering value (rule 10; Spec when a sibling input still fails); boundary or invariant gaps (rule 11); a comment the diff touches or invalidates left wrong (rule 12); an unflagged observable behavior change (rule 14; Spec when a caller breaks); a shared abstraction grown per-caller flags (rule 15); implementation-coupled, over-mocked (mocking internal collaborators where a real in-process collaborator/integration test or fake fits), or tautological tests (`implement-change` §2); a diff over ~400 changed lines (recommend a split); one mixing structural and behavioral changes (rule 13).
 - **OPTIONAL:** other contract rules unless a comprehension or correctness cost is shown.
 
 **Smell baseline (Fowler), judgement calls only.** A documented repo standard always overrides it; label each "possible …" and quote the hunk: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
@@ -62,7 +62,7 @@ UNKNOWN is not terminal for a critical invariant: name the verification that res
 
 ## 3. Depth by risk
 
-L0 short; L1 changed behavior, failure paths, affected tests; L2 state, concurrency, compatibility, security, the evidence ledger; L3 cross-boundary ownership, migration, rollout, rollback. Escalate by risk (auth, payments, deletion, migrations, distributed state), not file count.
+L0 short; L1 changed behavior, failure paths, affected tests; L2 state, concurrency, compatibility, security, the evidence ledger; L3 cross-boundary ownership, migration, rollout, rollback. Escalate by risk (auth, payments, deletion, migrations, distributed state, or unfamiliar/low-ownership core modules — coordinate with domain owner), not file count; sweep STRIDE (`plan-change/QUESTION-BANK.md` §7) on trust-boundary changes.
 
 ## 4. Plan mode
 
