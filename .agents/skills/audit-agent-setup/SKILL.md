@@ -45,7 +45,7 @@ Target architecture:
 
 Permanent AGENTS.md must NOT become a knowledge dump. Prefer references and discoverability. Agents should inspect the repository when information can be reliably discovered.
 
-Canonical workflow skills (user-level or `.agents/skills/`): `engineering-copilot`, `explore-system`, `plan-change`, `implement-change`, `guided-implementation`, `diagnose-bug`, `review-change`, `engineering-handoff`, `ship-change`, `audit-agent-setup`, `retro`, `setup-guardrails`.
+Canonical workflow skills (user-level or `.agents/skills/`): `engineering-copilot`, `explore-system`, `plan-change`, `implement-change`, `guided-implementation`, `diagnose-bug`, `review-change`, `engineering-handoff`, `ship-change`, `audit-agent-setup`, `retro`, `setup-guardrails`, `caveman`.
 
 ## Step 3 — Preserve only what matters
 
@@ -63,7 +63,7 @@ Prevent blindly accepting implementation the engineer does not understand. Do NO
 
 ## Step 5 — Token/context discipline
 
-Keep persistent instructions short; prefer progressive disclosure and repository inspection; load skills only when relevant; never restate information already in context; one phase or responsibility per skill, no overlapping or giant all-purpose skills.
+Keep persistent instructions short; prefer progressive disclosure and repository inspection; load skills only when relevant; never restate information already in context; one phase or responsibility per skill, no overlapping or giant all-purpose skills. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks, irreversible actions, security, and persisted artifacts).
 
 ## Step 6 — Proposed output
 

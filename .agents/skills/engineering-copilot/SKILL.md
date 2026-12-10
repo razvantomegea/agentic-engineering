@@ -16,7 +16,7 @@ metadata:
 
 Answer with SITUATION → RISKS → RECOMMENDED APPROACH → WHY → NEXT ACTION. Don't prescribe implementation first. If two approaches are genuinely reasonable, give the tradeoff, not a fake universal answer.
 
-Levels, workflow and hard rules live in `AGENTS.md`; this skill only picks the next skill.
+Levels, workflow and hard rules live in `AGENTS.md`; this skill only picks the next skill. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks/tradeoffs, irreversible actions, security, and persisted artifacts).
 
 ## Routing
 

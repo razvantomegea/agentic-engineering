@@ -12,7 +12,7 @@ metadata:
 
 # Ship Change
 
-Sequence the workflow in `AGENTS.md#Workflow`; child skills own every detail. L0/L1 need no orchestration: follow their row directly.
+Sequence the workflow in `AGENTS.md#Workflow`; child skills own every detail. L0/L1 need no orchestration: follow their row directly. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks, irreversible actions, security, and persisted artifacts).
 
 ## L2 significant
 

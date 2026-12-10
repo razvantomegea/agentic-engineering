@@ -66,15 +66,144 @@ function advanceCwd(cwd, dir) {
   return resolveFrom(cwd, dir);
 }
 
-// Minimal shell tokenizer: splits on whitespace, honours quotes (including \"
-// and \\ inside double quotes), and starts a new segment at ; & | and newlines.
+function psSwitch(word) {
+  const lower = word.toLowerCase();
+  if (!lower.startsWith('-') || lower.startsWith('--')) return null;
+  const colon = lower.indexOf(':');
+  const name = colon === -1 ? lower : lower.slice(0, colon);
+  if (name.length < 2) return null;
+  const raw = colon === -1 ? null : lower.slice(colon + 1);
+  // Fail closed on dynamic values (`:$var`); only explicit false literals turn a switch off.
+  const enabled = raw === null || (raw !== '$false' && raw !== 'false' && raw !== '0');
+  return { name, enabled, hasColon: colon !== -1 };
+}
+
+const PS_RM_PARAMS = ['-recurse', '-force', '-path', '-literalpath', '-confirm', '-whatif', '-filter', '-include', '-exclude'];
+
+function isPsRmFlag(word) {
+  const sw = psSwitch(word);
+  if (!sw) return false;
+  return sw.hasColon || (sw.name.length > 2 && PS_RM_PARAMS.some((p) => p.startsWith(sw.name)));
+}
+
+// Value-taking options on checkout/switch/restore/reset so attached values
+// (`-bfeature`, `-cfeature`) are not misread as `-f` and separate values are
+// not misread as path operands.
+const GIT_SUB_SHORT_ARG = new Set(['b', 'B', 'c', 'C', 's', 'U']);
+const GIT_SUB_LONG_ARG = new Set(['--orphan', '--conflict', '--pathspec-from-file', '--create', '--force-create', '--source']);
+
+function parseGitSubArgs(args) {
+  const shorts = new Set();
+  const longs = [];
+  const beforeSep = [];
+  const afterSep = [];
+  let hasSep = false;
+  for (let i = 1; i < args.length; i += 1) {
+    const arg = args[i];
+    if (hasSep) {
+      afterSep.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      hasSep = true;
+      continue;
+    }
+    if (arg.startsWith('--')) {
+      const name = arg.toLowerCase().split('=')[0];
+      longs.push(name);
+      if (!arg.includes('=') && GIT_SUB_LONG_ARG.has(name)) i += 1;
+      continue;
+    }
+    if (arg.startsWith('-') && arg.length > 1) {
+      for (let j = 1; j < arg.length; j += 1) {
+        const ch = arg[j];
+        shorts.add(ch);
+        if (GIT_SUB_SHORT_ARG.has(ch)) {
+          if (j === arg.length - 1) i += 1;
+          break;
+        }
+      }
+      continue;
+    }
+    beforeSep.push(arg);
+  }
+  return { shorts, longs, beforeSep, afterSep, hasSep };
+}
+
+// Separate Git pathspec magic (`:/`, `:/*`, `:(top,glob)**`, `::*`) from the
+// pattern before checking whether the remaining path selects the whole tree.
+function splitPathspec(token) {
+  const slash = token.replace(/\\/g, '/');
+  if (!slash.startsWith(':')) return { hasMagic: false, pattern: slash };
+  const match = /^:(?:\([^)]*\)|[!/^?]*:|[!/^?]+)/.exec(slash);
+  if (!match) return { hasMagic: false, pattern: slash };
+  return { hasMagic: true, pattern: slash.slice(match[0].length).replace(/^\/+/, '') };
+}
+
+function isWholeTreePath(token) {
+  const { pattern } = splitPathspec(token);
+  const normalized = pattern ? path.posix.normalize(pattern) : '.';
+  const spec = normalized === './' || normalized === '' || normalized === '/' ? '.' : normalized;
+  return spec === '.' || spec === '*' || spec === '**';
+}
+
+function isParentWalk(token) {
+  const { pattern } = splitPathspec(token);
+  const normalized = path.posix.normalize(pattern || '.');
+  return normalized === '..' || (normalized.startsWith('../') && normalized.split('/').every((p) => p === '..'));
+}
+
+// Bare names like `release/v1.2` or `src/a.ts` are valid branch names, so
+// `git checkout -f <name>` can switch branches and wipe dirty files. Without
+// `--`, only an explicit `./` or `../` subpath is unambiguously a file path.
+function isUnambiguousNarrowPath(token) {
+  if (isWholeTreePath(token) || isParentWalk(token)) return false;
+  const slash = token.replace(/\\/g, '/');
+  return slash.startsWith('./') || slash.startsWith('../');
+}
+
+function longPrefix(longs, full) {
+  return longs.some((name) => name.length >= 3 && full.startsWith(name));
+}
+
+// Forms the config regexes miss: quotes (the tokenizer already removed them),
+// `src/../.`, pathspec magic, globs, option prefixes, and `switch`/`checkout -f`.
+function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
+  if (!git) return null;
+  const { args } = git;
+  const sub = args[0].toLowerCase();
+  const { shorts, longs, beforeSep, afterSep, hasSep } = parseGitSubArgs(args);
+  const ops = [...beforeSep, ...afterSep];
+  if (incompleteContinuation && !hasSep && ops.length === 1 && ops[0] === '\\') return null;
+  if ((sub === 'checkout' || sub === 'restore') && ops.some(isWholeTreePath)) {
+    const rule = sub === 'checkout' ? 'git-checkout-all' : 'git-restore-all';
+    const message = sub === 'checkout' ? 'git checkout . discards all changes' : 'git restore . discards all changes';
+    return { rule, message };
+  }
+  if (sub === 'checkout' && shorts.has('f')) {
+    const narrowed = hasSep
+      ? afterSep.length > 0 && afterSep.every((op) => !isWholeTreePath(op) && !isParentWalk(op))
+      : beforeSep.some(isUnambiguousNarrowPath);
+    if (!narrowed) return { rule: 'git-checkout-all', message: 'git checkout -f discards local changes' };
+  }
+  if (sub === 'switch' && (shorts.has('f') || longPrefix(longs, '--discard-changes'))) {
+    return { rule: 'git-switch-discard', message: 'git switch -f discards local changes' };
+  }
+  if (sub === 'reset' && longPrefix(longs, '--hard')) {
+    return { rule: 'git-reset-hard', message: 'git reset --hard discards work' };
+  }
+  return null;
+}
+
+// Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
+// new segment at ; & | and newlines. Tracks whether a segment followed `\<newline>`.
 function segments(command) {
-  const out = [[]];
+  const out = [{ tokens: [], afterContinuation: false, endsWithContinuation: false }];
   let token = '';
   let quote = null;
   let hasToken = false;
   const push = () => {
-    if (hasToken) out[out.length - 1].push(token);
+    if (hasToken) out[out.length - 1].tokens.push(token);
     token = '';
     hasToken = false;
   };
@@ -95,15 +224,18 @@ function segments(command) {
     } else if (/\s/.test(ch) && ch !== '\n') {
       push();
     } else if (ch === ';' || ch === '&' || ch === '|' || ch === '\n') {
+      const continued = ch === '\n' && ((i > 0 && command[i - 1] === '\\') || (i > 1 && command[i - 1] === '\r' && command[i - 2] === '\\'));
       push();
-      if (out[out.length - 1].length) out.push([]);
+      if (continued) out[out.length - 1].endsWithContinuation = true;
+      if (out[out.length - 1].tokens.length) out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false });
+      else out[out.length - 1].afterContinuation = continued;
     } else {
       token += ch;
       hasToken = true;
     }
   }
   push();
-  return out.filter((s) => s.length);
+  return out.filter((s) => s.tokens.length);
 }
 
 const SUDO_LONG_ARGS = new Set([
@@ -163,20 +295,28 @@ function unwrapCommand(tokens, startCwd) {
         const opt = tokens[i];
         i += 1;
         if (opt === '--') break;
-        if (opt === '-S' || opt === '--split-string') {
-          if (i < tokens.length) nested.push({ command: tokens[i++], cwd });
-        } else if (opt.startsWith('-S') && opt.length > 2) {
-          nested.push({ command: opt.slice(2), cwd });
-        } else if (opt.startsWith('--split-string=')) {
-          nested.push({ command: opt.slice('--split-string='.length), cwd });
-        } else if (opt === '-u' || opt === '--unset') {
-          i += 1;
-        } else if (opt === '-C' || opt === '--chdir') {
-          cwd = advanceCwd(cwd, tokens[i++]);
-        } else if (opt.startsWith('-C') && opt.length > 2) {
-          cwd = advanceCwd(cwd, opt.slice(2));
-        } else if (opt.startsWith('--chdir=')) {
-          cwd = advanceCwd(cwd, opt.slice('--chdir='.length));
+        if (opt.startsWith('--')) {
+          const eq = opt.indexOf('=');
+          const name = eq === -1 ? opt : opt.slice(0, eq);
+          const value = eq === -1 ? tokens[i] : opt.slice(eq + 1);
+          if (name === '--split-string' && value !== undefined) {
+            nested.push({ command: value, cwd });
+            if (eq === -1) i += 1;
+          } else if (name === '--unset' || name === '--altpath') {
+            if (eq === -1) i += 1;
+          } else if (name === '--chdir') {
+            cwd = advanceCwd(cwd, value);
+            if (eq === -1) i += 1;
+          }
+        } else {
+          for (let j = 1; j < opt.length; j += 1) {
+            const flag = opt[j];
+            if (!'uCPS'.includes(flag)) continue;
+            const value = j + 1 < opt.length ? opt.slice(j + 1) : tokens[i++];
+            if (flag === 'C') cwd = advanceCwd(cwd, value);
+            if (flag === 'S' && value !== undefined) nested.push({ command: value, cwd });
+            break;
+          }
         }
       }
       continue;
@@ -280,9 +420,9 @@ function shellWrapperPayload(tokens, startCwd) {
   return null;
 }
 
-function deletionTargets(tokens) {
+function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
   const cmd = executableName(tokens[0]);
-  if (cmd === 'rm') {
+  if (cmd === 'rm' && !tokens.slice(1).some(isPsRmFlag)) {
     const flags = [];
     const targets = [];
     let afterDashDash = false;
@@ -298,15 +438,21 @@ function deletionTargets(tokens) {
     const short = flags.filter((f) => !f.startsWith('--')).join('');
     const recursive = /[rR]/.test(short) || flags.includes('--recursive');
     const force = /f/.test(short) || flags.includes('--force');
-    if (recursive && force) return targets;
+    if (recursive && force) {
+      if (incompleteContinuation && targets.length === 1 && targets[0] === '\\') return null;
+      return targets;
+    }
   }
   if (['remove-item', 'ri', 'rm', 'del', 'rd', 'rmdir'].includes(cmd)) {
-    const lower = tokens.map((w) => w.toLowerCase());
-    const has = (name) => lower.some((w) => w.startsWith('-') && name.startsWith(w) && w.length > 2);
+    const has = (full) => tokens.slice(1).some((w) => {
+      const sw = psSwitch(w);
+      return sw !== null && sw.enabled && full.startsWith(sw.name);
+    });
     if (has('-recurse') && has('-force')) {
       const targets = [];
       for (let i = 1; i < tokens.length; i += 1) {
-        if (lower[i] === '-path' || lower[i] === '-literalpath') targets.push(tokens[(i += 1)]);
+        const parameter = psSwitch(tokens[i])?.name;
+        if (parameter === '-path' || parameter === '-literalpath') targets.push(tokens[(i += 1)]);
         else if (!tokens[i].startsWith('-')) targets.push(tokens[i]);
       }
       return targets;
@@ -477,20 +623,20 @@ function deletionAllowed(target, { root, cwd, config }) {
 
 const MAX_SHELL_DEPTH = 8;
 
-function checkShell(command, ctx, depth = 0) {
+function checkShellVariant(text, ctx, unjoined, depth) {
   if (depth > MAX_SHELL_DEPTH) {
     return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
   }
   const { config } = ctx;
   for (const rule of config.shell) {
-    if (new RegExp(rule.pattern).test(command)) return { rule: rule.id, message: rule.message };
+    if (new RegExp(rule.pattern).test(text)) return { rule: rule.id, message: rule.message };
   }
-  const flat = command.replace(/\s+/g, ' ');
+  const flat = text.replace(/\s+/g, ' ');
   for (const m of config.migrationCommands) {
     if (flat.includes(m)) return { rule: 'migration', message: `Applying migrations (\`${m}\`) is a human action` };
   }
-  for (const rawTokens of segments(command)) {
-    const { tokens, cwd: segCwd, nested } = unwrapCommand(rawTokens, ctx.cwd);
+  for (const seg of segments(text)) {
+    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
@@ -502,11 +648,14 @@ function checkShell(command, ctx, depth = 0) {
         return { rule: 'print-env', message: 'Printing env or key files exposes secrets' };
       }
     }
-    const shellTargets = deletionTargets(tokens);
-    if (shellTargets && (shellTargets.length === 0 || !shellTargets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
+    const opts = { incompleteContinuation: unjoined && !seg.afterContinuation && seg.endsWithContinuation };
+    const git = gitInvocation(tokens, segCwd);
+    const discard = gitWorktreeDiscard(git, opts);
+    if (discard) return discard;
+    const targets = deletionTargets(tokens, opts);
+    if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
     }
-    const git = gitInvocation(tokens, segCwd);
     const gitTargets = gitRmForceTargets(git);
     if (gitTargets && (gitTargets.length === 0 || !gitTargets.every((t) => deletionAllowed(t, { ...ctx, cwd: git.cwd })))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
@@ -521,6 +670,19 @@ function checkShell(command, ctx, depth = 0) {
     }
   }
   return null;
+}
+
+function checkShell(command, ctx, depth = 0) {
+  // Bash joins `\<newline>` continuations (`git reset \\\n  --hard`), while
+  // PowerShell treats `\` as a literal character and starts a new command on
+  // the next line (`Write-Output \\\nRemove-Item -Recurse -Force src`). Check both.
+  if (depth > MAX_SHELL_DEPTH) {
+    return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
+  }
+  const joined = command.replace(/\\\r?\n/g, '');
+  const hit = checkShellVariant(joined, ctx, false, depth);
+  if (hit || joined === command) return hit;
+  return checkShellVariant(command, ctx, true, depth);
 }
 
 function isSecretFile(file, config) {

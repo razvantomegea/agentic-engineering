@@ -16,7 +16,7 @@ metadata:
 
 Design the smallest readable shape a human can own: one behavioral home, reuse before create, no speculative layers ([SIMPLICITY.md](../implement-change/SIMPLICITY.md)). Prefer plans that delete or merge files over ones that add them. Write for a reader with no conversation history.
 
-Planning is documentation-only (`AGENTS.md#Phase boundary`). If a required fact needs execution, mark the plan BLOCKED and define the investigation.
+Planning is documentation-only (`AGENTS.md#Phase boundary`). If a required fact needs execution, mark the plan BLOCKED and define the investigation. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for interview questions/options, risks, security, and saved plan/decision/ADR docs).
 
 ## 1. Discover the actual system
 
