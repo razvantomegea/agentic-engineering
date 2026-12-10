@@ -11,6 +11,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 function copyPackage(dest) {
   fs.cpSync(path.join(repoRoot, 'bin'), path.join(dest, 'bin'), { recursive: true });
   fs.cpSync(path.join(repoRoot, 'AGENTS.md'), path.join(dest, 'AGENTS.md'));
+  fs.cpSync(path.join(repoRoot, 'CREDITS.md'), path.join(dest, 'CREDITS.md'));
   fs.cpSync(path.join(repoRoot, 'package.json'), path.join(dest, 'package.json'));
   fs.cpSync(path.join(repoRoot, '.agents'), path.join(dest, '.agents'), { recursive: true });
 }
@@ -495,4 +496,56 @@ test('repo install with --compat writes claude skills, gemini slash commands, an
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('caveman Apache-2.0 license and notices ship in package metadata, CREDITS.md, and every installed copy', async (t) => {
+  await t.test('package.json includes CREDITS.md and CREDITS.md carries full Apache-2.0 text', () => {
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+    assert.ok(pkgJson.files.includes('CREDITS.md'), 'package.json files must include CREDITS.md');
+
+    const credits = fs.readFileSync(path.join(repoRoot, 'CREDITS.md'), 'utf8');
+    assert.match(credits, /TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/);
+    assert.match(credits, /END OF TERMS AND CONDITIONS/);
+  });
+
+  await t.test('installed copies (--repo, --user, --compat) include caveman/LICENSE with notices and full Apache-2.0 + MIT terms', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-caveman-license-'));
+    try {
+      const pkg = path.join(root, 'pkg');
+      const home = path.join(root, 'home');
+      const repoDefault = path.join(root, 'repo-default');
+      const repoCompat = path.join(root, 'repo-compat');
+      copyPackage(pkg);
+      fs.mkdirSync(home);
+      fs.mkdirSync(repoDefault);
+      fs.mkdirSync(repoCompat);
+
+      assert.equal(runInstall(pkg, ['--repo', repoDefault]).status, 0);
+      assert.equal(runInstall(pkg, ['--repo', repoCompat, '--compat']).status, 0);
+      assert.equal(runInstall(pkg, ['--user', '--compat'], { home }).status, 0);
+
+      const expectedSkillDirs = [
+        path.join(repoDefault, '.agents', 'skills', 'caveman'),
+        path.join(repoCompat, '.agents', 'skills', 'caveman'),
+        path.join(repoCompat, '.claude', 'skills', 'caveman'),
+        path.join(home, '.agents', 'skills', 'caveman'),
+        path.join(home, '.claude', 'skills', 'caveman'),
+        path.join(home, '.cursor', 'skills', 'caveman'),
+        path.join(home, '.gemini', 'config', 'skills', 'caveman'),
+      ];
+
+      for (const dir of expectedSkillDirs) {
+        assert.equal(fs.existsSync(path.join(dir, 'SKILL.md')), true, `missing SKILL.md in ${dir}`);
+        const licensePath = path.join(dir, 'LICENSE');
+        assert.equal(fs.existsSync(licensePath), true, `missing LICENSE in ${dir}`);
+        const licenseText = fs.readFileSync(licensePath, 'utf8');
+        assert.match(licenseText, /Copyright 2026 Julius Brussee/);
+        assert.match(licenseText, /TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/);
+        assert.match(licenseText, /END OF TERMS AND CONDITIONS/);
+        assert.match(licenseText, /MIT License/);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

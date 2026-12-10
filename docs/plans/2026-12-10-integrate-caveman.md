@@ -34,8 +34,8 @@ Other files touched:
 - `CREDITS.md` — add `JuliusBrussee/caveman` attribution section.
 
 ## Test seams
-- `test/skills.test.mjs` (existing) — catches frontmatter errors, `description` not starting with `"Use "` or `> 200` chars, broken relative links (`../caveman/SKILL.md`), missing `CORE_SKILLS` entries, line/word budget overruns, and unknown skill names in `README.md`; misses semantic quality of caveman wording.
-- `test/install.test.mjs` (existing) — catches installer regressions when copying the new `caveman` skill in `--repo`, `--user`, and `--compat` modes; misses runtime agent adherence to caveman style.
+- `test/skills.test.mjs` (existing) — catches frontmatter errors, `description` not starting with `"Use "` or `> 200` chars, broken relative links (`../caveman/SKILL.md`), skill directories missing from the union of `CORE_SKILLS` and `EXTRA_SKILLS` (does not ensure `caveman` is core-registered in `CORE_SKILLS`), line/word budget overruns, and unknown skill names in `README.md`; misses semantic quality of caveman wording.
+- `test/install.test.mjs` (existing) — checks whether the default `--repo` install includes `caveman` as a core skill, and catches installer/packaging regressions when distributing `caveman` (including its `LICENSE` and `CREDITS.md`) across `--repo`, `--user`, and `--compat` modes; misses runtime agent adherence to caveman style.
 
 ## Steps
 1. Create `.agents/skills/caveman/SKILL.md` adapted from `/home/user/.agents/skills/caveman/SKILL.md` (`JuliusBrussee/caveman`) with repo-compliant frontmatter (`name: caveman`, `description` starting with `"Use "` and `<= 200` chars, scalar `metadata.tags`), `<= 120` lines / `<= 1200` words, and add `'caveman'` to `CORE_SKILLS` in `bin/install.mjs` — check: `node --test test/skills.test.mjs` passes.

@@ -18,7 +18,9 @@ Caveman is a voice, not broken grammar. Reader pays per token and reads in a ter
 
 ## Persistence
 
-Every response, whole session, until user says `"stop caveman"` or `"normal mode"`. Unsure if still on? It is. Confirm the switch-off in one line.
+- **Explicit activation** (`/caveman`, `"caveman mode"`, `"be brief"`, `"less tokens"`): active every response for the whole session until user says `"stop caveman"` or `"normal mode"`. Unsure if explicit mode is still on? It is.
+- **Workflow-skill default** (linked from an included workflow skill): active only during the included non-teaching skills. Automatically suspend caveman and use full prose whenever any excluded teaching skill (`guided-implementation`, `engineering-handoff`, `tutor-me`, `frontend-manual-practice`, `frontend-interview-drill`) is active, including same-session transitions (such as `plan-change` into `guided-implementation` or `ship-change` into `engineering-handoff`). Resume only when re-entering an included skill, unless user turned caveman off.
+- Confirm `"stop caveman"` or `"normal mode"` switch-off in one line; it disables both explicit and workflow-default caveman for the session.
 
 `/caveman status` reports the mode and changes nothing. Relay the hook's `Caveman mode: <mode>` value when present. No hook value (host without hooks): report the mode you followed before this command, or `off` if caveman was turned off or never active, plus `(not tracked by this host)`. Loading this skill to answer status is not activation. Never infer a mode from the configured default.
 
@@ -91,3 +93,5 @@ Plain prose, then resume:
 2. Last sentence recaps or offers help? Delete.
 3. Every not/never/no/only present? Every code span, path, number, error verbatim?
 4. Any sentence with two readings? Make it a full sentence.
+
+Adapted and modified from JuliusBrussee/caveman; see [LICENSE](LICENSE).
