@@ -54,7 +54,7 @@ Verify each action, rule set and flag against its current docs before writing it
 
 Copy [scripts/guard.mjs](scripts/guard.mjs) and [scripts/guard.config.json](scripts/guard.config.json) to the product repo's `scripts/`. Node only, so it runs on Windows, macOS and Linux without jq or bash. Tune patterns in the config (migration commands, deletable dirs, protected paths), not in the script.
 
-It blocks: `git push`, any `--force`, `reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .`, `--no-verify`; recursive force deletes outside build/temp dirs (including PowerShell `Remove-Item -Recurse -Force`); publish commands; configured migration commands; printing env files; reading `.env*` (except `.env.example`), `*.pem`, `*.key`, private SSH keys; edits to guard, hook, CI and baseline files; new suppressions without a reason. Every message names the rule and says: fix the root cause, or ask the human.
+It blocks: `git push`, any `--force`, `reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .`, `--no-verify`; recursive force deletes outside build/temp dirs (including `git rm -rf` and PowerShell `Remove-Item -Recurse -Force`); `git submodule update`/`deinit -f`; publish commands; configured migration commands; printing env files; reading `.env*` (except `.env.example`), `*.pem`, `*.key`, private SSH keys; edits to guard, hook, CI and baseline files; new suppressions without a reason. Every message names the rule and says: fix the root cause, or ask the human.
 
 **Claude Code** — `.claude/settings.json` (PreToolUse; exit 2 blocks and stderr reaches the agent):
 

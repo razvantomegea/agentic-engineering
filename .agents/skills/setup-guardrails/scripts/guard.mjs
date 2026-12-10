@@ -119,6 +119,68 @@ function concreteTarget(target) {
     .join('/');
 }
 
+// Git global options that take a separate argument. Attached forms (-Cdir,
+// --git-dir=dir) stay one token.
+const GIT_TAKES_ARG = new Set([
+  '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path', '--attr-source',
+]);
+
+function gitInvocation(tokens) {
+  if ((tokens[0] || '').toLowerCase() !== 'git') return null;
+  let i = 1;
+  while (i < tokens.length && tokens[i].startsWith('-')) {
+    const opt = tokens[i];
+    i += 1;
+    if (opt === '--') break;
+    const name = opt.split('=')[0];
+    if (GIT_TAKES_ARG.has(name) && !opt.includes('=') && i < tokens.length && !tokens[i].startsWith('-')) i += 1;
+  }
+  return i < tokens.length ? tokens.slice(i) : null;
+}
+
+function shortHas(args, letter) {
+  return args.some((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.includes(letter));
+}
+
+// `git rm -rf` deletes tracked files and throws away uncommitted contents.
+// Long `--force` is already blocked; clustered short flags (`-rf`, `-fr`,
+// `-r -f`) are not. `-r` without `-f` refuses a dirty file. `-n` / `--dry-run`
+// removes nothing. `-R` is not a git rm flag.
+function gitRmForceTargets(tokens) {
+  const args = gitInvocation(tokens);
+  if (!args || args[0].toLowerCase() !== 'rm') return null;
+  if (shortHas(args, 'n') || args.some((arg) => arg === '--dry-run' || arg.startsWith('--dry-run='))) return null;
+  const recursive = shortHas(args, 'r') || args.some((arg) => arg === '--recursive' || arg.startsWith('--recursive='));
+  if (!recursive || !shortHas(args, 'f')) return null;
+  const paths = [];
+  let after = false;
+  for (let i = 1; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--') {
+      after = true;
+      continue;
+    }
+    if (!after && arg.startsWith('-')) continue;
+    paths.push(arg);
+  }
+  return paths;
+}
+
+// `git submodule update -f` checks out over local edits. `deinit -f` deletes
+// the worktree. Without `-f`, git refuses when those edits exist.
+function gitSubmoduleDiscards(tokens) {
+  const args = gitInvocation(tokens);
+  if (!args || args[0].toLowerCase() !== 'submodule') return false;
+  let action = '';
+  for (let i = 1; i < args.length; i += 1) {
+    if (!args[i].startsWith('-')) {
+      action = args[i].toLowerCase();
+      break;
+    }
+  }
+  return (action === 'update' || action === 'deinit') && shortHas(args, 'f');
+}
+
 function deletionAllowed(target, { root, cwd, config }) {
   // Variables and home shortcuts can't be resolved statically: block them.
   if (!target || /[$~`%]/.test(target)) return false;
@@ -151,9 +213,12 @@ function checkShell(command, ctx) {
         return { rule: 'print-env', message: 'Printing env or key files exposes secrets' };
       }
     }
-    const targets = deletionTargets(tokens);
+    const targets = deletionTargets(tokens) ?? gitRmForceTargets(tokens);
     if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, ctx)))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
+    }
+    if (gitSubmoduleDiscards(tokens)) {
+      return { rule: 'git-submodule-force', message: 'git submodule update/deinit -f discards uncommitted submodule work' };
     }
   }
   return null;

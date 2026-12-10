@@ -110,6 +110,24 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('rm -rf $HOME')), 'recursive-delete');
   assert.equal(rule(bash('cd /tmp && rm -fr /work/app/src')), 'recursive-delete');
   assert.equal(bash('rm -r src/file.txt'), null, 'not forced');
+  assert.equal(rule(bash('git rm -rf .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -fr src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -r -f src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -f -r .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf :/')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf "*"')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf src/../.')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf node_modules/../src')), 'recursive-delete');
+  assert.equal(rule(bash('git -C . rm -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('git -C "/work/my app" rm -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('git --no-pager rm --recursive -f src')), 'recursive-delete');
+  assert.equal(bash('git rm -rf node_modules'), null);
+  assert.equal(bash('git rm -rf dist/*'), null);
+  assert.equal(bash('git rm -r src'), null, 'git refuses a dirty tree without -f');
+  assert.equal(bash('git rm -f src/a.ts'), null, 'one file, same as git checkout -f');
+  assert.equal(bash('git rm -rf --dry-run src'), null);
+  assert.equal(bash('git rm -n -rf src'), null);
+  assert.equal(bash('git commit -m "git rm -rf src"'), null);
 });
 
 test('a project inside the OS temp dir is not disposable', () => {
@@ -117,8 +135,32 @@ test('a project inside the OS temp dir is not disposable', () => {
   assert.equal(rule(bash('rm -rf src', root)), 'recursive-delete');
   assert.equal(rule(bash('rm -rf .', root)), 'recursive-delete');
   assert.equal(rule(bash(`rm -rf ${root}`, root)), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf src', root)), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf .', root)), 'recursive-delete');
   assert.equal(bash('rm -rf node_modules', root), null);
   assert.equal(bash(`rm -rf ${path.join(os.tmpdir(), 'scratch')}`, root), null);
+});
+
+test('git submodule -f discards uncommitted submodule work', () => {
+  for (const command of [
+    'git submodule update -f',
+    'git submodule update --init -f',
+    'git submodule --quiet update -f --recursive',
+    'git submodule deinit -f --all',
+    'git submodule deinit -f child',
+    'git -C . submodule update -f',
+  ]) {
+    assert.equal(rule(bash(command)), 'git-submodule-force', command);
+  }
+  for (const command of [
+    'git submodule update --init',
+    'git submodule deinit --all',
+    'git submodule status',
+    'git submodule add -f ./child child',
+    'git commit -m "git submodule update -f"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
 });
 
 test('PowerShell Remove-Item and Windows paths', () => {
