@@ -51,8 +51,23 @@ function globToRegExp(glob) {
   return new RegExp(`^${body.replace(/^\.\*\//, '(?:.*/)?')}$`, 'i');
 }
 
-// Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
-// new segment at ; & | and newlines.
+function executableName(token) {
+  return (token || '')
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop()
+    .replace(/\.(?:exe|cmd|bat)$/i, '')
+    .toLowerCase();
+}
+
+function advanceCwd(cwd, dir) {
+  if (!dir) return cwd;
+  if (!cwd || /[$~`%]/.test(cwd) || /[$~`%]/.test(dir)) return '$';
+  return resolveFrom(cwd, dir);
+}
+
+// Minimal shell tokenizer: splits on whitespace, honours quotes (including \"
+// and \\ inside double quotes), and starts a new segment at ; & | and newlines.
 function segments(command) {
   const out = [[]];
   let token = '';
@@ -63,10 +78,17 @@ function segments(command) {
     token = '';
     hasToken = false;
   };
-  for (const ch of command) {
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
     if (quote) {
-      if (ch === quote) quote = null;
-      else token += ch;
+      if (quote === '"' && ch === '\\' && (command[i + 1] === '"' || command[i + 1] === '\\')) {
+        token += command[i + 1];
+        i += 1;
+      } else if (ch === quote) {
+        quote = null;
+      } else {
+        token += ch;
+      }
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       hasToken = true;
@@ -84,24 +106,208 @@ function segments(command) {
   return out.filter((s) => s.length);
 }
 
+const SUDO_LONG_ARGS = new Set([
+  '--user', '--group', '--chdir', '--chroot', '--close-from', '--host',
+  '--prompt', '--role', '--type', '--other-user', '--command-timeout',
+]);
+const WRAPPER_ARG_FLAGS = {
+  nohup: new Set(),
+  setsid: new Set(),
+  nice: new Set(['-n', '--adjustment']),
+  time: new Set(['-f', '--format', '-o', '--output']),
+  exec: new Set(['-a']),
+  stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
+  timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
+};
+
+// Strips leading ENV=val assignments and command wrappers (sudo, env, nohup,
+// command, nice, time, exec, stdbuf, setsid, timeout) so downstream checks see
+// the underlying executable and effective working directory.
+function unwrapCommand(tokens, startCwd) {
+  let cwd = startCwd;
+  const nested = [];
+  let i = 0;
+  while (i < tokens.length) {
+    while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i += 1;
+    if (i >= tokens.length) break;
+    const cmd = executableName(tokens[i]);
+    if (cmd === 'sudo') {
+      i += 1;
+      while (i < tokens.length && tokens[i].startsWith('-')) {
+        const opt = tokens[i];
+        i += 1;
+        if (opt === '--') break;
+        if (opt.startsWith('--')) {
+          const eq = opt.indexOf('=');
+          const name = eq === -1 ? opt : opt.slice(0, eq);
+          if (SUDO_LONG_ARGS.has(name)) {
+            const val = eq === -1 ? tokens[i++] : opt.slice(eq + 1);
+            if (name === '--chdir') cwd = advanceCwd(cwd, val);
+          }
+        } else {
+          for (let j = 1; j < opt.length; j += 1) {
+            const ch = opt[j];
+            if ('CcDghpRrTtUu'.includes(ch)) {
+              const val = j + 1 < opt.length ? opt.slice(j + 1) : tokens[i++];
+              if (ch === 'D') cwd = advanceCwd(cwd, val);
+              break;
+            }
+          }
+        }
+      }
+      continue;
+    }
+    if (cmd === 'env') {
+      i += 1;
+      while (i < tokens.length && tokens[i].startsWith('-')) {
+        const opt = tokens[i];
+        i += 1;
+        if (opt === '--') break;
+        if (opt === '-S' || opt === '--split-string') {
+          if (i < tokens.length) nested.push({ command: tokens[i++], cwd });
+        } else if (opt.startsWith('-S') && opt.length > 2) {
+          nested.push({ command: opt.slice(2), cwd });
+        } else if (opt.startsWith('--split-string=')) {
+          nested.push({ command: opt.slice('--split-string='.length), cwd });
+        } else if (opt === '-u' || opt === '--unset') {
+          i += 1;
+        } else if (opt === '-C' || opt === '--chdir') {
+          cwd = advanceCwd(cwd, tokens[i++]);
+        } else if (opt.startsWith('-C') && opt.length > 2) {
+          cwd = advanceCwd(cwd, opt.slice(2));
+        } else if (opt.startsWith('--chdir=')) {
+          cwd = advanceCwd(cwd, opt.slice('--chdir='.length));
+        }
+      }
+      continue;
+    }
+    if (cmd === 'command') {
+      let j = i + 1;
+      while (j < tokens.length && tokens[j].startsWith('-')) {
+        const opt = tokens[j];
+        j += 1;
+        if (opt === '--') break;
+        if (!opt.startsWith('--') && (opt.includes('v') || opt.includes('V'))) {
+          return { tokens: [], cwd, nested };
+        }
+      }
+      i = j;
+      continue;
+    }
+    if (Object.hasOwn(WRAPPER_ARG_FLAGS, cmd)) {
+      const takesArg = WRAPPER_ARG_FLAGS[cmd];
+      i += 1;
+      while (i < tokens.length && tokens[i].startsWith('-')) {
+        const opt = tokens[i++];
+        if (opt === '--') break;
+        if (takesArg.has(opt)) i += 1;
+      }
+      if (cmd === 'timeout' && i < tokens.length) i += 1;
+      continue;
+    }
+    break;
+  }
+  return { tokens: tokens.slice(i), cwd, nested };
+}
+
+const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'mksh']);
+const PWSH_TAKES_ARG = new Set([
+  '-executionpolicy', '-ep', '-windowstyle', '-w', '-inputformat', '-outputformat', '-configurationname',
+]);
+
+function joinCommandTokens(tokens) {
+  return tokens.length === 1
+    ? tokens[0]
+    : tokens.map((t) => (/[\s"'\\]/.test(t) ? `"${t.replace(/(["\\])/g, '\\$1')}"` : t)).join(' ');
+}
+
+function shellWrapperPayload(tokens, startCwd) {
+  const cmd = executableName(tokens[0]);
+  if (POSIX_SHELLS.has(cmd)) {
+    let hasC = false;
+    let i = 1;
+    while (i < tokens.length) {
+      const arg = tokens[i];
+      if (arg === '--') {
+        i += 1;
+        break;
+      }
+      if (arg.startsWith('--')) {
+        i += 1;
+        if (arg === '--rcfile' || arg === '--init-file') i += 1;
+        continue;
+      }
+      if ((arg.startsWith('-') || arg.startsWith('+')) && arg.length > 1) {
+        if (arg.startsWith('-') && arg.includes('c')) hasC = true;
+        i += 1;
+        if (arg === '-o' || arg === '+o' || arg === '-O' || arg === '+O') i += 1;
+        continue;
+      }
+      break;
+    }
+    return hasC && i < tokens.length ? { command: tokens[i], cwd: startCwd } : null;
+  }
+  if (cmd === 'pwsh' || cmd === 'powershell') {
+    let cwd = startCwd;
+    for (let i = 1; i < tokens.length; i += 1) {
+      const low = tokens[i].toLowerCase();
+      if (low === '-workingdirectory' || low === '-wd') {
+        cwd = advanceCwd(cwd, tokens[++i]);
+      } else if (PWSH_TAKES_ARG.has(low)) {
+        i += 1;
+      } else if (low === '-c' || (low.startsWith('-c') && '-command'.startsWith(low))) {
+        const rest = tokens.slice(i + 1);
+        return rest.length ? { command: joinCommandTokens(rest), cwd } : null;
+      }
+    }
+    return null;
+  }
+  if (cmd === 'cmd') {
+    for (let i = 1; i < tokens.length; i += 1) {
+      const low = tokens[i].toLowerCase();
+      if (low === '/c' || low === '/k') {
+        const rest = tokens.slice(i + 1);
+        return rest.length ? { command: joinCommandTokens(rest), cwd: startCwd } : null;
+      }
+    }
+    return null;
+  }
+  if (cmd === 'eval') {
+    const start = tokens[1] === '--' ? 2 : 1;
+    const rest = tokens.slice(start);
+    return rest.length ? { command: joinCommandTokens(rest), cwd: startCwd } : null;
+  }
+  return null;
+}
+
 function deletionTargets(tokens) {
-  const words = tokens[0] === 'sudo' ? tokens.slice(1) : tokens;
-  const cmd = (words[0] || '').toLowerCase();
+  const cmd = executableName(tokens[0]);
   if (cmd === 'rm') {
-    const flags = words.filter((w) => w.startsWith('-'));
+    const flags = [];
+    const targets = [];
+    let afterDashDash = false;
+    for (let i = 1; i < tokens.length; i += 1) {
+      const w = tokens[i];
+      if (!afterDashDash && w === '--') {
+        afterDashDash = true;
+        continue;
+      }
+      if (!afterDashDash && w.startsWith('-') && w.length > 1) flags.push(w);
+      else targets.push(w);
+    }
     const short = flags.filter((f) => !f.startsWith('--')).join('');
     const recursive = /[rR]/.test(short) || flags.includes('--recursive');
     const force = /f/.test(short) || flags.includes('--force');
-    if (recursive && force) return words.slice(1).filter((w) => !w.startsWith('-'));
+    if (recursive && force) return targets;
   }
   if (['remove-item', 'ri', 'rm', 'del', 'rd', 'rmdir'].includes(cmd)) {
-    const lower = words.map((w) => w.toLowerCase());
+    const lower = tokens.map((w) => w.toLowerCase());
     const has = (name) => lower.some((w) => w.startsWith('-') && name.startsWith(w) && w.length > 2);
     if (has('-recurse') && has('-force')) {
       const targets = [];
-      for (let i = 1; i < words.length; i += 1) {
-        if (lower[i] === '-path' || lower[i] === '-literalpath') targets.push(words[(i += 1)]);
-        else if (!words[i].startsWith('-')) targets.push(words[i]);
+      for (let i = 1; i < tokens.length; i += 1) {
+        if (lower[i] === '-path' || lower[i] === '-literalpath') targets.push(tokens[(i += 1)]);
+        else if (!tokens[i].startsWith('-')) targets.push(tokens[i]);
       }
       return targets;
     }
@@ -119,71 +325,143 @@ function concreteTarget(target) {
     .join('/');
 }
 
-// Git global options that take a separate argument. Attached forms (-Cdir,
-// --git-dir=dir) stay one token.
+// Git global options that take a separate argument when not attached with `=`.
 const GIT_TAKES_ARG = new Set([
-  '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path', '--attr-source',
+  '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source',
 ]);
 
-function gitInvocation(tokens) {
-  if ((tokens[0] || '').toLowerCase() !== 'git') return null;
+function gitInvocation(tokens, startCwd) {
+  if (executableName(tokens[0]) !== 'git') return null;
+  let cwd = startCwd;
+  let workTree = null;
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith('-')) {
     const opt = tokens[i];
     i += 1;
     if (opt === '--') break;
-    const name = opt.split('=')[0];
-    if (GIT_TAKES_ARG.has(name) && !opt.includes('=') && i < tokens.length && !tokens[i].startsWith('-')) i += 1;
+    if (!opt.startsWith('--') && opt.startsWith('-C') && opt.length > 2) {
+      cwd = advanceCwd(cwd, opt.slice(2));
+      continue;
+    }
+    const eq = opt.indexOf('=');
+    const name = eq === -1 ? opt : opt.slice(0, eq);
+    if (GIT_TAKES_ARG.has(name)) {
+      if (eq === -1 && i >= tokens.length) return null;
+      const val = eq === -1 ? tokens[i++] : opt.slice(eq + 1);
+      if (name === '-C') cwd = advanceCwd(cwd, val);
+      else if (name === '--work-tree') workTree = advanceCwd(cwd, val);
+    }
   }
-  return i < tokens.length ? tokens.slice(i) : null;
-}
-
-function shortHas(args, letter) {
-  return args.some((arg) => arg.startsWith('-') && !arg.startsWith('--') && arg.includes(letter));
+  if (i >= tokens.length) return null;
+  if (workTree !== null) {
+    if (/[$~`%]/.test(cwd) || /[$~`%]/.test(workTree)) cwd = '$';
+    else if (!isInside(normalize(cwd), workTree)) cwd = workTree;
+  }
+  return { args: tokens.slice(i), cwd };
 }
 
 // `git rm -rf` deletes tracked files and throws away uncommitted contents.
 // Long `--force` is already blocked; clustered short flags (`-rf`, `-fr`,
 // `-r -f`) are not. `-r` without `-f` refuses a dirty file. `-n` / `--dry-run`
-// removes nothing. `-R` is not a git rm flag.
-function gitRmForceTargets(tokens) {
-  const args = gitInvocation(tokens);
-  if (!args || args[0].toLowerCase() !== 'rm') return null;
-  if (shortHas(args, 'n') || args.some((arg) => arg === '--dry-run' || arg.startsWith('--dry-run='))) return null;
-  const recursive = shortHas(args, 'r') || args.some((arg) => arg === '--recursive' || arg.startsWith('--recursive='));
-  if (!recursive || !shortHas(args, 'f')) return null;
+// removes nothing (unless cancelled by `--no-dry-run`). `-R` is not a git rm flag.
+function gitRmForceTargets(git) {
+  if (!git || git.args[0].toLowerCase() !== 'rm') return null;
   const paths = [];
-  let after = false;
-  for (let i = 1; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === '--') {
-      after = true;
-      continue;
+  let recursive = false;
+  let force = false;
+  let dryRun = false;
+  let fromFile = false;
+  let afterDashDash = false;
+  for (let i = 1; i < git.args.length; i += 1) {
+    const arg = git.args[i];
+    if (!afterDashDash) {
+      if (arg === '--') {
+        afterDashDash = true;
+        continue;
+      }
+      if (arg.startsWith('--')) {
+        if (arg === '--dry-run' || arg.startsWith('--dry-run=')) dryRun = true;
+        else if (arg === '--no-dry-run') dryRun = false;
+        else if (arg === '--recursive' || arg.startsWith('--recursive=')) recursive = true;
+        else if (arg === '--no-recursive') recursive = false;
+        else if (arg === '--force' || arg.startsWith('--force=')) force = true;
+        else if (arg === '--no-force') force = false;
+        else if (arg === '--pathspec-from-file') {
+          fromFile = true;
+          i += 1;
+        } else if (arg.startsWith('--pathspec-from-file=')) {
+          fromFile = true;
+        } else if (arg === '--no-pathspec-from-file') {
+          fromFile = false;
+        }
+        continue;
+      }
+      if (arg.startsWith('-') && arg.length > 1) {
+        for (const ch of arg.slice(1)) {
+          if (ch === 'r') recursive = true;
+          else if (ch === 'f') force = true;
+          else if (ch === 'n') dryRun = true;
+        }
+        continue;
+      }
     }
-    if (!after && arg.startsWith('-')) continue;
-    paths.push(arg);
+    paths.push(arg.startsWith(':') ? '' : arg);
   }
-  return paths;
+  if (!recursive || !force || dryRun) return null;
+  return fromFile ? [] : paths;
 }
 
 // `git submodule update -f` checks out over local edits. `deinit -f` deletes
 // the worktree. Without `-f`, git refuses when those edits exist.
-function gitSubmoduleDiscards(tokens) {
-  const args = gitInvocation(tokens);
-  if (!args || args[0].toLowerCase() !== 'submodule') return false;
+function gitSubmoduleDiscards(git) {
+  if (!git || git.args[0].toLowerCase() !== 'submodule') return false;
   let action = '';
-  for (let i = 1; i < args.length; i += 1) {
-    if (!args[i].startsWith('-')) {
-      action = args[i].toLowerCase();
+  let force = false;
+  for (let i = 1; i < git.args.length; i += 1) {
+    const arg = git.args[i];
+    if (arg === '--') break;
+    if (!arg.startsWith('-')) {
+      if (!action) action = arg.toLowerCase();
+      continue;
+    }
+    if (arg === '--force' || arg.startsWith('--force=')) force = true;
+    else if (arg === '--no-force') force = false;
+    else if (!arg.startsWith('--') && arg.includes('f')) force = true;
+  }
+  return (action === 'update' || action === 'deinit') && force;
+}
+
+// `git submodule foreach` runs an arbitrary shell command at the root of each
+// submodule worktree; extract that command so checkShell inspects it directly.
+function gitSubmoduleForeach(git, root) {
+  if (!git || git.args[0].toLowerCase() !== 'submodule') return null;
+  let i = 1;
+  while (i < git.args.length && git.args[i].startsWith('-') && git.args[i] !== '--') i += 1;
+  if ((git.args[i] || '').toLowerCase() !== 'foreach') return null;
+  i += 1;
+  while (i < git.args.length) {
+    const arg = git.args[i];
+    if (arg === '--') {
+      i += 1;
       break;
     }
+    if (arg === '-q' || arg === '--quiet' || arg === '--recursive') {
+      i += 1;
+      continue;
+    }
+    break;
   }
-  return (action === 'update' || action === 'deinit') && shortHas(args, 'f');
+  const rest = git.args.slice(i);
+  if (rest.length === 0) return null;
+  const cwd = !git.cwd || /[$~`%]/.test(git.cwd)
+    ? '$'
+    : isInside(normalize(git.cwd), normalize(root)) ? root : git.cwd;
+  return { command: joinCommandTokens(rest), cwd };
 }
 
 function deletionAllowed(target, { root, cwd, config }) {
   // Variables and home shortcuts can't be resolved statically: block them.
-  if (!target || /[$~`%]/.test(target)) return false;
+  if (!target || !cwd || /[$~`%]/.test(target) || /[$~`%]/.test(cwd)) return false;
   const abs = resolveFrom(cwd, concreteTarget(target));
   const r = normalize(root);
   const tmp = normalize(os.tmpdir());
@@ -197,7 +475,12 @@ function deletionAllowed(target, { root, cwd, config }) {
   return isInside(abs, tmp) && abs.toLowerCase() !== tmp.toLowerCase();
 }
 
-function checkShell(command, ctx) {
+const MAX_SHELL_DEPTH = 8;
+
+function checkShell(command, ctx, depth = 0) {
+  if (depth > MAX_SHELL_DEPTH) {
+    return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
+  }
   const { config } = ctx;
   for (const rule of config.shell) {
     if (new RegExp(rule.pattern).test(command)) return { rule: rule.id, message: rule.message };
@@ -206,19 +489,35 @@ function checkShell(command, ctx) {
   for (const m of config.migrationCommands) {
     if (flat.includes(m)) return { rule: 'migration', message: `Applying migrations (\`${m}\`) is a human action` };
   }
-  for (const tokens of segments(command)) {
-    const cmd = (tokens[0] || '').toLowerCase();
+  for (const rawTokens of segments(command)) {
+    const { tokens, cwd: segCwd, nested } = unwrapCommand(rawTokens, ctx.cwd);
+    for (const inner of nested) {
+      const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
+      if (hit) return hit;
+    }
+    if (!tokens.length) continue;
+    const cmd = executableName(tokens[0]);
     if (['cat', 'type', 'less', 'more', 'head', 'tail', 'get-content', 'gc', 'bat'].includes(cmd)) {
       if (tokens.slice(1).some((t) => isSecretFile(t, config))) {
         return { rule: 'print-env', message: 'Printing env or key files exposes secrets' };
       }
     }
-    const targets = deletionTargets(tokens) ?? gitRmForceTargets(tokens);
-    if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, ctx)))) {
+    const shellTargets = deletionTargets(tokens);
+    if (shellTargets && (shellTargets.length === 0 || !shellTargets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
     }
-    if (gitSubmoduleDiscards(tokens)) {
+    const git = gitInvocation(tokens, segCwd);
+    const gitTargets = gitRmForceTargets(git);
+    if (gitTargets && (gitTargets.length === 0 || !gitTargets.every((t) => deletionAllowed(t, { ...ctx, cwd: git.cwd })))) {
+      return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
+    }
+    if (gitSubmoduleDiscards(git)) {
       return { rule: 'git-submodule-force', message: 'git submodule update/deinit -f discards uncommitted submodule work' };
+    }
+    const inner = shellWrapperPayload(tokens, segCwd) ?? gitSubmoduleForeach(git, ctx.root);
+    if (inner) {
+      const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
+      if (hit) return hit;
     }
   }
   return null;

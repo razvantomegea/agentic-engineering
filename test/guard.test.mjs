@@ -15,8 +15,8 @@ const config = loadConfig();
 const posixRoot = '/work/app';
 const winRoot = 'C:\\work\\app';
 
-function bash(command, root = posixRoot) {
-  return evaluate({ tool_name: 'Bash', tool_input: { command }, cwd: root }, { root, config });
+function bash(command, root = posixRoot, cwd = root) {
+  return evaluate({ tool_name: 'Bash', tool_input: { command }, cwd }, { root, config });
 }
 function rule(result) {
   return result?.rule ?? null;
@@ -158,6 +158,80 @@ test('git submodule -f discards uncommitted submodule work', () => {
     'git submodule status',
     'git submodule add -f ./child child',
     'git commit -m "git submodule update -f"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('git rm respects --, option arguments, pathspec magic, and effective -C/--work-tree cwd', () => {
+  assert.equal(rule(bash('git rm -rf -- src -notes')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf -- src --dry-run')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf -n --no-dry-run src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -rf -- dist -notes')), 'recursive-delete');
+  assert.equal(bash('git rm -- -rf src'), null);
+  assert.equal(bash('git rm -rf -- dist/-notes'), null);
+
+  assert.equal(rule(bash('git rm -rf --pathspec-from-file dist/paths')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf --pathspec-from-file=dist/paths')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf --pathspec-from-file dist/paths dist')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf --pathspec-from-file -')), 'recursive-delete');
+  assert.equal(bash('git rm -rf --pathspec-from-file dist/paths --no-pathspec-from-file dist'), null);
+
+  assert.equal(rule(bash('git -C .. rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('git -C.. rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('git -C dist -C .. rm -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('git -C -dash rm -rf ../../src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(bash('git -C -dash rm -rf ../sub', posixRoot, '/work/app/dist'), null);
+  assert.equal(rule(bash('git -C $DIR rm -rf dist')), 'recursive-delete');
+  assert.equal(rule(bash('git --git-dir=/work/app/.git --work-tree=/work/app rm -rf src', posixRoot, os.tmpdir())), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf :/src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -rf ":(top)src"', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(bash('git -C .. rm -rf dist', posixRoot, '/work/app/dist'), null);
+  assert.equal(bash('git -C dist rm -rf sub'), null);
+});
+
+test('prefixed commands, shell -c wrappers, and git submodule foreach cannot bypass guard', () => {
+  const blocked = {
+    'sudo git rm -rf src': 'recursive-delete',
+    'sudo -u root -E git rm -rf src': 'recursive-delete',
+    'sudo git submodule update -f': 'git-submodule-force',
+    'env git rm -rf src': 'recursive-delete',
+    'env -i GIT_TRACE=1 git rm -rf src': 'recursive-delete',
+    'env -S "git rm -rf src"': 'recursive-delete',
+    'GIT_PAGER=cat git rm -rf src': 'recursive-delete',
+    'nohup git rm -rf src': 'recursive-delete',
+    'command git rm -rf src': 'recursive-delete',
+    'timeout 10 nice -n 5 /usr/bin/git rm -rf src': 'recursive-delete',
+    'sudo cat .env': 'print-env',
+    'sh -c "git rm -rf src"': 'recursive-delete',
+    'bash -lc "git checkout -f ."': 'git-checkout-all',
+    'bash -o pipefail -c -- "git rm -rf src"': 'recursive-delete',
+    'sh -c "sh -c \\"git rm -rf src\\""': 'recursive-delete',
+    'pwsh -NoProfile -Command "Remove-Item -Recurse -Force src"': 'recursive-delete',
+    'cmd /c "git rm -rf src"': 'recursive-delete',
+    'eval "git rm -rf src"': 'recursive-delete',
+    "git submodule foreach 'git checkout -f .'": 'git-checkout-all',
+    'git submodule foreach "git restore ."': 'git-restore-all',
+    "git submodule --quiet foreach --recursive 'git rm -rf src'": 'recursive-delete',
+    "git submodule foreach -- 'rm -rf .'": 'recursive-delete',
+    'git submodule foreach git checkout -f .': 'git-checkout-all',
+    'sudo sh -c "git submodule foreach \'git checkout -f .\'"': 'git-checkout-all',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(rule(bash('sudo -D .. git rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('env -C .. git rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash("git submodule foreach 'rm -rf .'", posixRoot, '/work/app/dist')), 'recursive-delete');
+
+  for (const command of [
+    'command -v git',
+    'sudo git status',
+    'sh -c "git rm -rf dist"',
+    'git submodule update -- -force',
+    "git submodule foreach 'git status'",
+    "git submodule foreach --recursive 'rm -rf dist'",
+    'git commit -m "git submodule foreach \'git checkout -f .\'"',
   ]) {
     assert.equal(bash(command), null, command);
   }
