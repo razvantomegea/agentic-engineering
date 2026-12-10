@@ -61,7 +61,7 @@ Framework adapters handle UI, transport, scheduling, or lifecycle; one explicit 
 
 ## 4. Communication
 
-Terse for routine progress; full sentences for design decisions, risks, irreversible actions, and security. Durable artifacts (code, tests, commits) stay fully readable (SIMPLICITY rule 7).
+Follow [caveman](../caveman/SKILL.md) by default for routine progress; use full sentences for questions/options, design decisions, risks, irreversible actions, and security. Durable artifacts (code, tests, comments, docs, commits) stay fully readable (SIMPLICITY rule 7).
 
 | Kind | Example |
 |------|---------|

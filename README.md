@@ -76,6 +76,7 @@ Canonical source: `.agents/skills/`.
 | `audit-agent-setup` | core | Slim a repo's agent config |
 | `retro` | core | User-invoked session retrospective |
 | `setup-guardrails` | core | User-invoked hooks, CI and lint for a product repo |
+| `caveman` | core | Terse chat voice for routine progress; full prose for questions, risks and artifacts |
 | `architecture-picture` | extra | HTML architecture page for large changes |
 | `frontend-interview-drill` | extra | Interview practice |
 | `frontend-manual-practice` | extra | Deliberate practice; human writes |
@@ -93,4 +94,4 @@ Not policy; pick what your hosts offer. Raise effort before switching models.
 
 ## Credits
 
-Several ideas are adapted from mattpocock/skills (MIT). See [CREDITS.md](CREDITS.md).
+Several ideas and skills are adapted from mattpocock/skills (MIT) and JuliusBrussee/caveman (Apache-2.0 / MIT). See [CREDITS.md](CREDITS.md).

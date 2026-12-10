@@ -12,7 +12,7 @@ metadata:
 
 # Diagnose Bug
 
-Find the root cause with evidence before writing a fix, then fix the **class** with the least readable code that covers it ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Prohibit: edit → refresh → edit again → pray.
+Find the root cause with evidence before writing a fix, then fix the **class** with the least readable code that covers it ([SIMPLICITY.md](../implement-change/SIMPLICITY.md) rule 10). Prohibit: edit → refresh → edit again → pray. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks, irreversible actions, security, and persisted artifacts).
 
 ## 1. Feedback-loop gate
 

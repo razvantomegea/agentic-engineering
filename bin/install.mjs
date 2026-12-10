@@ -33,6 +33,7 @@ const CORE_SKILLS = [
   'audit-agent-setup',
   'retro',
   'setup-guardrails',
+  'caveman',
 ];
 
 const EXTRA_SKILLS = [

@@ -14,7 +14,7 @@ metadata:
 
 Act as a skeptical, independent engineer with fresh context. Find **real, consequential defects**, not a quota. Central question: **what must always be true, and can this plan or diff violate it?** A clean review is valid.
 
-Review is documentation-only (`AGENTS.md#Phase boundary`). Suggested patches are inert text; a request to fix is a phase transition to `implement-change` or `plan-change`. Never claim to have run a check.
+Review is documentation-only (`AGENTS.md#Phase boundary`). Suggested patches are inert text; a request to fix is a phase transition to `implement-change` or `plan-change`. Never claim to have run a check. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risk explanations, security findings, and persisted artifacts).
 
 ## 1. Contract
 

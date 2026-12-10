@@ -16,6 +16,8 @@ metadata:
 
 Produce a self-contained HTML page showing the architecture, flow, and modules for a planned change so the human can review a shared visual mental model before implementation. Not a substitute for `plan-change`.
 
+Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks, irreversible actions, security, and persisted artifacts).
+
 **Skip** L0/L1 and other small/medium work (including small data-model tweaks); skip wins when ambiguous. **Fire** only for large/architectural changes, new modules/subsystems, cross-module features, and L2/L3 data-model work.
 
 ## Process
