@@ -12,7 +12,7 @@ metadata:
 
 # Setup Guardrails
 
-Move every mechanical rule out of prose and into tooling. Runs in a **product repo**, never in `agentic-engineering` itself. Prose keeps judgement calls only (`review-change`).
+Move every mechanical rule out of prose and into tooling. Runs in a **product repo**, never in `agentic-engineering` itself. Prose keeps judgement calls only (`review-change`). Routine chat follows [caveman](../caveman/SKILL.md) (full prose for approval prompts, risks, irreversible actions, security, and persisted files).
 
 ## Phase 1 — read-only audit, then STOP
 

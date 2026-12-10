@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Map what already exists before coding so later work writes **less new code** and reuses the right home. Read/inspect only — no implementation or speculative cleanups.
+Map what already exists before coding so later work writes **less new code** and reuses the right home. Read/inspect only — no implementation or speculative cleanups. Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks, irreversible actions, security, and persisted artifacts).
 
 ## Questions to answer
 

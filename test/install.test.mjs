@@ -400,13 +400,17 @@ test('user install with --compat writes antigravity config skills and gemini sla
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.equal(fs.existsSync(path.join(home, '.agents', 'skills', 'ship-change', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.agents', 'skills', 'caveman', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.claude', 'skills', 'ship-change', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.claude', 'skills', 'caveman', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.cursor', 'skills', 'ship-change', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'ship-change', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'caveman', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'tutor-me', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'antigravity', 'skills')), false);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'skills')), false);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'ship-change.toml')), true);
+    assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'caveman.toml')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'tutor-me.toml')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'GEMINI.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.codex', 'AGENTS.md')), true);
@@ -456,9 +460,12 @@ test('repo install with --compat writes claude skills, gemini slash commands, an
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.equal(fs.existsSync(path.join(project, '.agents', 'skills', 'ship-change', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(project, '.agents', 'skills', 'caveman', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(project, '.claude', 'skills', 'ship-change', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(project, '.claude', 'skills', 'caveman', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(project, '.gemini', 'skills')), false);
     assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'ship-change.toml')), true);
+    assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'caveman.toml')), true);
     assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'tutor-me.toml')), false);
     assert.equal(fs.existsSync(path.join(project, 'AGENTS.md')), true);
     assert.equal(fs.existsSync(path.join(project, 'GEMINI.md')), true);

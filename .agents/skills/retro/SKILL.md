@@ -12,7 +12,7 @@ metadata:
 
 # Retro
 
-Improve the agent's **environment** for future runs, not the code from this session. Adapted from mattpocock/skills `retro` (MIT, see CREDITS.md).
+Improve the agent's **environment** for future runs, not the code from this session. Adapted from mattpocock/skills `retro` (MIT, see CREDITS.md). Routine chat follows [caveman](../caveman/SKILL.md) (full prose for questions/options, risks, irreversible actions, security, and persisted artifacts).
 
 ## Steps
 
