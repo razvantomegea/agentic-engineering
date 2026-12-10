@@ -42,8 +42,8 @@ HYPOTHESES (ranked)
 3.
 EXPERIMENT → RESULT → UPDATED HYPOTHESES
 ROOT CAUSE
-FIX
-REGRESSION TEST
+FAILING TEST (red output)
+FIX (green output)
 ```
 
 Do not modify production code until evidence supports a root cause, unless the edit is an intentional diagnostic experiment.
@@ -55,7 +55,7 @@ Do not modify production code until evidence supports a root cause, unless the e
 
 - The fix handles every input that shares the root cause. A guard tests the property that is wrong (`amount < 0`), never only the value that failed (`amount === -1`) unless that value is the whole class.
 - Forbidden: a special-case branch for one input when the cause is shared logic; suppressing the error for that case; a null check at the one crashing call site while other call sites still mishandle null ([INTEGRITY](../implement-change/INTEGRITY.md) I1, I12).
-- Regression test at the correct seam: when the cause is shared logic, include at least one input from the class that was not the original trigger. When the class genuinely has one case, say why in one line.
+- **Red-first regression test:** once the root cause is confirmed and before writing the fix, add a failing test at the correct seam (or extend the §1 loop test) and run it to verify it fails for the right reason. When the cause is shared logic, include at least one input from the class that was not the original trigger; when the class genuinely has one case, say why in one line. Then implement the fix so the test passes.
 - **No correct seam exists** for a regression test: report that as a finding; don't force a test past the interface.
 - Covering the class needs changes outside scope: report it; don't widen silently.
 
@@ -65,7 +65,7 @@ After two consecutive experiments with no useful progress, or when the next step
 
 ## Completion
 
-Root cause; the fix and why it covers the whole class; the loop command now green; regression coverage; `[DEBUG-` grep returns nothing; a `Shortcuts:` line (`none`, or each deviation INTEGRITY permits, with its approval); what remains unverified.
+Root cause; the failing regression test (red→green) and what class it covers; the fix and why it covers the whole class; the loop command now green; `[DEBUG-` grep returns nothing; a `Shortcuts:` line (`none`, or each deviation INTEGRITY permits, with its approval); what remains unverified.
 
 ## Troubleshooting
 
