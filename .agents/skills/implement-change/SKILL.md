@@ -18,7 +18,8 @@ Ship the accepted change with the **least code** that stays correct, verifiable,
 
 ## 0. Operating contract
 
-- **The plan is the contract.** L1: the inline plan in chat. L2–L3: the accepted plan **read from disk**, with its acceptance recorded. L0: implement → check.
+- **The plan is the contract.** L1: the inline plan in chat. L2–L3: the accepted plan **read from disk**, with its acceptance recorded, plus the durable `docs/` doc it targets. L0: implement → check.
+- **Docs, not comments** (`AGENTS.md`). Spec, rationale and plan notes go into the plan's durable doc target, never inline comments (SIMPLICITY rules 4, 12). Distill the plan into that doc before review; delete the plan file once review passes.
 - **Verify, don't guess** (`AGENTS.md`). Import only what the repo or its manifest provides; call third-party APIs as their installed version defines them. If the repo contradicts the plan, follow its stop conditions.
 - **Preserve scope.** Don't silently change product behavior, public contracts, state ownership, error policy, or rollout. Material gaps → `plan-change`.
 - **Correct before small** (`AGENTS.md`): least code never means less verification. A blocked or costlier correct path → stop and ask (INTEGRITY).
@@ -75,7 +76,7 @@ Terse for routine progress; full sentences for design decisions, risks, irrevers
 3. **State:** source of truth, lifetime, concurrency, cleanup?
 4. **Simplicity:** can any added file, wrapper, or option be removed without loss?
 5. **Reuse:** each non-trivial new symbol searched (rule 9); no inlined domain values the repo externalizes (rule 10)?
-6. **Scope:** unrelated files intact; no new suppressions or loosened configs?
+6. **Scope:** unrelated files intact; no new suppressions or loosened configs? Durable doc updated; no spec or plan narrative in comments?
 7. **Integrity:** no INTEGRITY item I1–I14 outside its Deviations rule?
 
 ## 6. Done

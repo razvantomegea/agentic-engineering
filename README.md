@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-user-skills.ps1
 
 ## Always-on
 
-`AGENTS.md` is the permanent policy and the only home for the hard rules, request triage, workflow, phase boundary, evidence labels and definition of done. Keep it short. Product facts stay in each repo's README and `docs/`.
+`AGENTS.md` is the permanent policy and the only home for the hard rules, request triage, workflow, phase boundary, evidence labels and definition of done. Keep it short. Product facts stay in each repo's README and `docs/`: durable specs and PRDs hold behavior and decisions, not code comments or finished plans. Plans in `docs/plans/` carry execution detail, end by distilling their lasting ideas into `docs/`, and are deleted once review passes.
 
 Two contracts back it, both in `implement-change` and cited by number in reviews: [SIMPLICITY.md](.agents/skills/implement-change/SIMPLICITY.md) for the shape of code, and [INTEGRITY.md](.agents/skills/implement-change/INTEGRITY.md) for forbidden shortcuts. Correct beats small and fast: when the right path is blocked or costlier, the agent stops and asks.
 
@@ -50,7 +50,8 @@ Two contracts back it, both in `implement-change` and cited by number in reviews
 L0 trivial        implement → check
 L1 normal         inline plan (≤10 lines) → build (small tested slices) → check → review if risky
 L2 significant    plan-change (rounds + SHORT plan) → self-check → accept → implement-change
-                  → check → review-change (fresh context) → fix → handoff only for risk domains
+                  → distill to docs/ → check → review-change (fresh context) → fix → delete plan
+                  → handoff only for risk domains
 L3 architectural  as L2 + full plan template + plan review + ADR + handoff always
 Any failure       diagnose-bug
 Session went wrong → retro

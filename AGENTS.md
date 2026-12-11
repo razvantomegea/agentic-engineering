@@ -37,12 +37,15 @@ Build reliable software quickly while the engineer keeps ownership.
 L0 trivial        implement → check
 L1 normal         inline plan (≤10 lines: home, seams, steps, checks) → build (small tested slices) → check → review if risky
 L2 significant    plan-change (question rounds + SHORT plan) → readiness self-check → human accepts
-                  → implement-change → check → review-change (fresh context) → fix BLOCKING/IMPORTANT
+                  → implement-change → distill to docs/ → check → review-change (fresh context)
+                  → fix BLOCKING/IMPORTANT → delete the finished plan
                   → engineering-handoff only for risk domains
 L3 architectural  as L2 + FULL plan template + independent plan review + ADR + handoff always
 Any failure       diagnose-bug (never speculative edit loops)
 After a session that went wrong → retro
 ```
+
+**Durable truth lives in `docs/`** (the repo's spec, PRD or doc, else `docs/specs/<slug>.md`), never in code comments or finished plans. An L2–L3 plan in `docs/plans/` names that doc and the lasting ideas (behavior, contracts, invariants, home, key decisions); implementation distills them there, then deletes the plan once review passes.
 
 Risk domains: auth, payments, security, migrations, data loss, infra, money-moving APIs. Hard-to-reverse decisions get an ADR in `docs/adr/` at any level. Inspect and reuse existing code first; code follows `implement-change/SIMPLICITY.md`. Unsure which skill applies: `engineering-copilot`.
 

@@ -13,7 +13,7 @@ Planning and plan review are documentation-only (`AGENTS.md#Phase boundary`). Co
 
 ## Header
 
-Title · level · status (DRAFT / BLOCKED / READY / ACCEPTED) · revision · baseline (branch, commit, relevant uncommitted changes, date) · links to the decision log, glossary entries, and ADRs. READY means complete and plan-reviewed; ACCEPTED also records the engineer's acceptance of a named revision.
+Title · level · status (DRAFT / BLOCKED / READY / ACCEPTED) · revision · baseline (branch, commit, relevant uncommitted changes, date) · links to the durable doc target (§9), glossary entries, and ADRs. READY means complete and plan-reviewed; ACCEPTED also records the engineer's acceptance of a named revision.
 
 # Part A — Why
 
@@ -38,7 +38,7 @@ A diagram may supplement the traces; it never replaces paths and symbols.
 
 ## 3. Decisions
 
-Per decision `D-01…`: question IDs, viable alternatives, choice, rationale, tradeoff, affected `R`/`S` IDs, and provenance (user-confirmed, delegated, or repository constraint). For L2–L3, link the decision log.
+Per decision `D-01…`: question IDs, viable alternatives, choice, rationale, tradeoff, affected `R`/`S` IDs, and provenance (user-confirmed, delegated, or repository constraint). Key decisions survive in the durable doc (§9).
 
 ### OPEN QUESTIONS
 
@@ -98,6 +98,10 @@ The implementer stops and returns to planning when:
 - a check fails for a reason the plan did not anticipate and the cause is not a local slip.
 
 Routine syntax and mechanical details are the implementer's call. Record any deviation against its step ID.
+
+## 9. Durable doc target
+
+The plan is temporary. Name the doc that keeps the lasting ideas (the repo's existing spec, PRD or doc, else `docs/specs/<slug>.md`) and list what moves there: behavior (`R`), contracts (`C`), invariants, behavioral home, and key decisions (`D`) with their reasons; never steps, anchors or code. The last step in §6 distills them into that doc before review; the plan file is deleted once review passes.
 
 ## Example step (illustrative; replace with verified paths)
 
