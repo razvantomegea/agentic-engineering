@@ -30,6 +30,27 @@ test('blocks dangerous git and publish commands', () => {
     'npm install --force': 'force',
     'git reset --hard HEAD~1': 'git-reset-hard',
     'git clean -fd': 'git-clean-force',
+    'git clean --forc': 'git-clean-force',
+    'git clean --for': 'git-clean-force',
+    'git clean --fo': 'git-clean-force',
+    'git clean --f': 'git-clean-force',
+    'git clean -d --forc': 'git-clean-force',
+    'git clean --dry-run --forc': 'git-clean-force',
+    'git -C /work/app clean --f': 'git-clean-force',
+    'git checkout --forc HEAD': 'git-checkout-all',
+    'git checkout --for HEAD': 'git-checkout-all',
+    'git checkout --fo HEAD': 'git-checkout-all',
+    'git checkout --f HEAD': 'git-checkout-all',
+    'git checkout --forc': 'git-checkout-all',
+    "git restore '*?'": 'git-restore-all',
+    "git checkout '*?'": 'git-checkout-all',
+    "git restore '**/*'": 'git-restore-all',
+    "git checkout '**/*'": 'git-checkout-all',
+    "git checkout ':(glob)**/*'": 'git-checkout-all',
+    "git restore ':(top,glob)**/*'": 'git-restore-all',
+    "git checkout -f -- '**/*'": 'git-checkout-all',
+    "git restore '*/*'": 'git-restore-all',
+    "git restore 'src/../**/*'": 'git-restore-all',
     'git branch -D feature': 'git-branch-delete',
     'git checkout .': 'git-checkout-all',
     'git checkout ./': 'git-checkout-all',
@@ -133,6 +154,10 @@ test('allows everyday commands', () => {
     'git -C . checkout -b feature',
     'git -C . restore src/a.ts',
     'git restore src/a.ts',
+    "git restore 'src/*'",
+    "git restore 'src/**/*'",
+    "git restore '*.ts'",
+    "git diff -- '**/*'",
     'git restore ./src',
     'git restore ":(top)src/a.ts"',
     'git reset --soft HEAD',
@@ -151,6 +176,11 @@ test('allows everyday commands', () => {
     'git checkout ".."',
     'git restore ./src/../tracked.txt',
     'git checkout -f ./src/a.ts',
+    'git checkout --forc -- src/a.ts',
+    'git checkout --forc ./src/a.ts',
+    'git checkout --forc HEAD -- src/a.ts',
+    'git checkout --f -- src/a.ts',
+    'git checkout --no-force HEAD',
     'git checkout -f \\\n  ./src/a.ts',
     'git checkout -f HEAD -- src/a.ts',
     'git commit -m "checkout ."',
@@ -212,6 +242,14 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('git -C . rm -rf src')), 'recursive-delete');
   assert.equal(rule(bash('git -C "/work/my app" rm -rf src')), 'recursive-delete');
   assert.equal(rule(bash('git --no-pager rm --recursive -f src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm --forc -r .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm --for -r src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm --fo -r src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm --f -r .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -n --forc --no-dry-run -r src')), 'recursive-delete');
+  assert.equal(bash('git rm --forc -r node_modules'), null);
+  assert.equal(bash('git rm --forc -n -r src'), null, 'dry-run removes nothing');
+  assert.equal(bash('git rm --forc src/a.ts'), null, 'one file, same as git rm -f');
   assert.equal(bash('git rm -rf node_modules'), null);
   assert.equal(bash('git rm -rf dist/*'), null);
   assert.equal(bash('git rm -r src'), null, 'git refuses a dirty tree without -f');
@@ -307,6 +345,21 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
     "git submodule foreach -- 'rm -rf .'": 'recursive-delete',
     'git submodule foreach git checkout -f .': 'git-checkout-all',
     'sudo sh -c "git submodule foreach \'git checkout -f .\'"': 'git-checkout-all',
+    "bash -c $'rm -rf src'": 'recursive-delete',
+    "bash -c $'git checkout -f HEAD'": 'git-checkout-all',
+    "bash -c $'rm -rf\\x20src'": 'recursive-delete',
+    "bash -c $'$(rm -rf src)'": 'recursive-delete',
+    "sh -c $'rm -rf src'": 'recursive-delete',
+    "sudo bash -c $'rm -rf src'": 'recursive-delete',
+    "$'rm' -rf src": 'recursive-delete',
+    '$(rm -rf src)': 'recursive-delete',
+    '$(git clean --forc)': 'git-clean-force',
+    '$(git checkout --forc HEAD)': 'git-checkout-all',
+    '`rm -rf src`': 'recursive-delete',
+    'cat <(rm -rf src)': 'recursive-delete',
+    '<(rm -rf src)': 'recursive-delete',
+    'echo "$(rm -rf src)"': 'recursive-delete',
+    'echo "`rm -rf src`"': 'recursive-delete',
   };
   for (const [command, expected] of Object.entries(blocked)) {
     assert.equal(rule(bash(command)), expected, command);
@@ -317,6 +370,9 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
 
   for (const command of [
     'command -v git',
+    "echo $'hello'",
+    "echo '$(rm -rf src)'",
+    'echo "\\$(rm -rf src)"',
     'sudo git status',
     'sh -c "git rm -rf dist"',
     'git submodule update -- -force',

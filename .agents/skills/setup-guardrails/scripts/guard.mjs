@@ -142,9 +142,13 @@ function splitPathspec(token) {
 
 function isWholeTreePath(token) {
   const { pattern } = splitPathspec(token);
-  const normalized = pattern ? path.posix.normalize(pattern) : '.';
-  const spec = normalized === './' || normalized === '' || normalized === '/' ? '.' : normalized;
-  return spec === '.' || spec === '*' || spec === '**';
+  let normalized = pattern ? path.posix.normalize(pattern) : '.';
+  if (normalized === './' || normalized === '' || normalized === '/') normalized = '.';
+  if (normalized === '.') return true;
+  // `*`, `**`, and `*?` each match every file name. A run of only those segments
+  // (`**/*`, `*/*`, `:(glob)**/*`) still selects the whole tree; `src/*` does not.
+  const parts = normalized.split('/').filter((part) => part !== '' && part !== '.');
+  return parts.length > 0 && parts.every((part) => part.includes('*') && /^[*?]+$/.test(part));
 }
 
 function isParentWalk(token) {
@@ -180,7 +184,10 @@ function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
     const message = sub === 'checkout' ? 'git checkout . discards all changes' : 'git restore . discards all changes';
     return { rule, message };
   }
-  if (sub === 'checkout' && shorts.has('f')) {
+  if (sub === 'clean' && (shorts.has('f') || longPrefix(longs, '--force'))) {
+    return { rule: 'git-clean-force', message: 'git clean -f deletes untracked files' };
+  }
+  if (sub === 'checkout' && (shorts.has('f') || longPrefix(longs, '--force'))) {
     const narrowed = hasSep
       ? afterSep.length > 0 && afterSep.every((op) => !isWholeTreePath(op) && !isParentWalk(op))
       : beforeSep.some(isUnambiguousNarrowPath);
@@ -193,6 +200,69 @@ function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
     return { rule: 'git-reset-hard', message: 'git reset --hard discards work' };
   }
   return null;
+}
+
+// Bash $'...' (ANSI-C) quoting. `start` is the first character inside the quotes.
+function decodeAnsiC(command, start) {
+  let text = '';
+  let i = start;
+  const simple = {
+    a: '\u0007', b: '\b', e: '\u001b', E: '\u001b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v',
+    '\\': '\\', "'": "'", '"': '"', '?': '?',
+  };
+  while (i < command.length && command[i] !== "'") {
+    if (command[i] !== '\\') {
+      text += command[i];
+      i += 1;
+      continue;
+    }
+    i += 1;
+    if (i >= command.length) break;
+    const ch = command[i];
+    if (Object.hasOwn(simple, ch)) {
+      text += simple[ch];
+      i += 1;
+      continue;
+    }
+    if (ch === 'x' || ch === 'u' || ch === 'U') {
+      const max = ch === 'x' ? 2 : ch === 'u' ? 4 : 8;
+      let hex = '';
+      let j = i + 1;
+      while (hex.length < max && j < command.length && /[0-9a-fA-F]/.test(command[j])) {
+        hex += command[j];
+        j += 1;
+      }
+      if (hex) {
+        const code = parseInt(hex, 16);
+        text += ch === 'x' ? String.fromCharCode(code) : (code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD');
+        i = j;
+      } else {
+        text += ch;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === 'c' && i + 1 < command.length) {
+      text += String.fromCharCode(command[i + 1].toUpperCase().charCodeAt(0) & 0x1f);
+      i += 2;
+      continue;
+    }
+    if (/[0-7]/.test(ch)) {
+      let oct = ch;
+      let j = i + 1;
+      while (oct.length < 3 && j < command.length && /[0-7]/.test(command[j])) {
+        oct += command[j];
+        j += 1;
+      }
+      text += String.fromCharCode(parseInt(oct, 8) & 0xff);
+      i = j;
+      continue;
+    }
+    text += ch;
+    i += 1;
+  }
+  const closed = i < command.length && command[i] === "'";
+  return { text, next: closed ? i + 1 : i };
 }
 
 // Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
@@ -218,6 +288,11 @@ function segments(command) {
       } else {
         token += ch;
       }
+    } else if (ch === '$' && command[i + 1] === "'") {
+      const decoded = decodeAnsiC(command, i + 2);
+      token += decoded.text;
+      hasToken = true;
+      i = decoded.next - 1;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       hasToken = true;
@@ -507,8 +582,8 @@ function gitInvocation(tokens, startCwd) {
 }
 
 // `git rm -rf` deletes tracked files and throws away uncommitted contents.
-// Long `--force` is already blocked; clustered short flags (`-rf`, `-fr`,
-// `-r -f`) are not. `-r` without `-f` refuses a dirty file. `-n` / `--dry-run`
+// The config regex blocks exact `--force`. Unique prefixes (`--forc`, `--f`)
+// are the same flag. `-r` without force refuses a dirty file. `-n` / `--dry-run`
 // removes nothing (unless cancelled by `--no-dry-run`). `-R` is not a git rm flag.
 function gitRmForceTargets(git) {
   if (!git || git.args[0].toLowerCase() !== 'rm') return null;
@@ -526,12 +601,15 @@ function gitRmForceTargets(git) {
         continue;
       }
       if (arg.startsWith('--')) {
-        if (arg === '--dry-run' || arg.startsWith('--dry-run=')) dryRun = true;
+        const name = arg.toLowerCase().split('=')[0];
+        // `--f` is `--force` (`--no-force` does not start with `--f`). `--n` is
+        // ambiguous with `--no-dry-run`, so only a `--no-f...` prefix clears force.
+        if (name.length >= 6 && '--no-force'.startsWith(name)) force = false;
+        else if (name.length >= 3 && '--force'.startsWith(name)) force = true;
+        else if (arg === '--dry-run' || arg.startsWith('--dry-run=')) dryRun = true;
         else if (arg === '--no-dry-run') dryRun = false;
         else if (arg === '--recursive' || arg.startsWith('--recursive=')) recursive = true;
         else if (arg === '--no-recursive') recursive = false;
-        else if (arg === '--force' || arg.startsWith('--force=')) force = true;
-        else if (arg === '--no-force') force = false;
         else if (arg === '--pathspec-from-file') {
           fromFile = true;
           i += 1;
@@ -623,6 +701,126 @@ function deletionAllowed(target, { root, cwd, config }) {
 
 const MAX_SHELL_DEPTH = 8;
 
+function readBalanced(command, start) {
+  let depth = 1;
+  let quote = null;
+  for (let i = start; i < command.length; i += 1) {
+    const ch = command[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < command.length) {
+      i += 1;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return { inner: command.slice(start, i), end: i };
+    }
+  }
+  return null;
+}
+
+function readBacktick(command, start) {
+  let inner = '';
+  for (let i = start; i < command.length; i += 1) {
+    if (command[i] === '\\' && i + 1 < command.length) {
+      inner += command[i + 1];
+      i += 1;
+      continue;
+    }
+    if (command[i] === '`') return { inner, end: i };
+    inner += command[i];
+  }
+  return null;
+}
+
+// $(...), backticks, and <() run as commands even when they are arguments.
+// Single quotes and a backslash before the introducer suppress that.
+function shellExpansions(command) {
+  const found = [];
+  let i = 0;
+  let quote = null;
+  while (i < command.length) {
+    const ch = command[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\') {
+      i += i + 1 < command.length ? 2 : 1;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+      } else if (ch === '$' && command[i + 1] === '(' && command[i + 2] !== '(') {
+        const sub = readBalanced(command, i + 2);
+        if (!sub) break;
+        found.push(sub.inner);
+        i = sub.end + 1;
+        continue;
+      } else if (ch === '`') {
+        const sub = readBacktick(command, i + 1);
+        if (!sub) break;
+        found.push(sub.inner);
+        i = sub.end + 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '$' && command[i + 1] === "'") {
+      i += 2;
+      while (i < command.length && command[i] !== "'") {
+        if (command[i] === '\\') i += 1;
+        i += 1;
+      }
+      if (i < command.length) i += 1;
+      continue;
+    }
+    if (ch === '$' && command[i + 1] === '(' && command[i + 2] !== '(') {
+      const sub = readBalanced(command, i + 2);
+      if (!sub) break;
+      found.push(sub.inner);
+      i = sub.end + 1;
+      continue;
+    }
+    if ((ch === '<' || ch === '>') && command[i + 1] === '(') {
+      const sub = readBalanced(command, i + 2);
+      if (!sub) break;
+      found.push(sub.inner);
+      i = sub.end + 1;
+      continue;
+    }
+    if (ch === '`') {
+      const sub = readBacktick(command, i + 1);
+      if (!sub) break;
+      found.push(sub.inner);
+      i = sub.end + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return found;
+}
+
 function checkShellVariant(text, ctx, unjoined, depth) {
   if (depth > MAX_SHELL_DEPTH) {
     return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
@@ -634,6 +832,10 @@ function checkShellVariant(text, ctx, unjoined, depth) {
   const flat = text.replace(/\s+/g, ' ');
   for (const m of config.migrationCommands) {
     if (flat.includes(m)) return { rule: 'migration', message: `Applying migrations (\`${m}\`) is a human action` };
+  }
+  for (const inner of shellExpansions(text)) {
+    const hit = checkShell(inner, ctx, depth + 1);
+    if (hit) return hit;
   }
   for (const seg of segments(text)) {
     const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
