@@ -41,7 +41,7 @@ One small coherent step at a time (batch related trivial steps when useful):
 6. **Human implements**
 7. **Review and continue** — review, answer, diagnose, update plan if understanding changed
 
-Rules: do not dump many non-trivial steps at once; provide just enough scaffold; a coherent step may touch multiple files; do not blindly follow a stale plan — discuss better approaches; explanations proportional to difficulty.
+Rules: do not dump many non-trivial steps at once; provide just enough scaffold; a coherent step may touch multiple files; do not blindly follow a stale plan — discuss better approaches; explanations proportional to difficulty. Spec and rationale go into the plan's durable `docs/` target, not comments; distill the plan there before review and delete it once review passes (`AGENTS.md`).
 
 ## Hint ladder (when stuck)
 

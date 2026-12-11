@@ -6,7 +6,6 @@ Use when you, or an agent sharing this context, will implement. Hand-off to a sm
 # <Title>
 
 Baseline: <commit> · Level: L2 · Status: DRAFT | READY | ACCEPTED <date>
-Decisions record: docs/decisions/<YYYY-MM-DD>-<slug>.md
 
 ## Outcome
 <observable result a user or caller sees when this is done>
@@ -31,7 +30,13 @@ Other files touched: <path — why each is necessary>
 ## Steps
 1. <step> — check: <one command or observation>
 2. ...
+N. Distill into the durable doc target — check: the target doc states the Keep list
 
 ## Open questions
 - (empty before READY)
+
+## Durable doc target
+<existing docs/ spec, PRD or doc, else docs/specs/<slug>.md>
+Keep: <behavior, contracts, invariants, behavioral home, key decisions; never steps or code>
+Final step: distill these into the target before review; delete this plan once review passes.
 ```

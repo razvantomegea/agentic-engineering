@@ -18,6 +18,7 @@ Map what already exists before coding so later work writes **less new code** and
 
 ## Questions to answer
 
+- Which durable `docs/` spec, PRD or doc owns this behavior? Read it first (`AGENTS.md`).
 - What is the entry point?
 - Where does state live?
 - Where is business logic?

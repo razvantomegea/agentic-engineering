@@ -21,7 +21,7 @@ Planning is documentation-only (`AGENTS.md#Phase boundary`). If a required fact 
 ## 1. Discover the actual system
 
 - Restate the real problem behind the request in one line; the asked-for solution may not be it.
-- Locate the entry point, state owner, business decisions, side effects, dependencies, and current tests.
+- Read the durable `docs/` spec, PRD or doc that owns this behavior first (`AGENTS.md`); then locate the entry point, state owner, business decisions, side effects, dependencies, and current tests.
 - Trace **one representative user action** through the current system. Separate observed code from assumptions.
 - Record where each fact came from (`path#symbol` at the baseline commit). A third-party API is cited with its installed version and where the signature was read; never plan against a remembered API.
 - Find the existing test seams. Use [DEEP-MODULES.md](DEEP-MODULES.md) vocabulary (module, interface, depth, seam, adapter, leverage, locality).
@@ -47,7 +47,7 @@ Load [UI-SPEC.md](UI-SPEC.md) when the change has a design, mockup, screenshot, 
 | L2 | [SHORT-PLAN.md](SHORT-PLAN.md), one page, saved | You or the same agent implements with the plan's context |
 | L3, or implementation handed to a smaller model or another agent | [PLAN-TEMPLATE.md](PLAN-TEMPLATE.md) with IDs and verbatim anchors | The implementer has no context, so the plan must leave nothing beyond syntax to decide |
 
-An explicit request for exhaustive planning uses the full template at any level. Save under the repo's plan location, else `docs/plans/<YYYY-MM-DD>-<slug>.md`. At L2–L3 record decision rounds in `docs/decisions/<YYYY-MM-DD>-<slug>.md`; L3 expects ≥1 ADR in `docs/adr/`.
+An explicit request for exhaustive planning uses the full template at any level. Save under the repo's plan location, else `docs/plans/<YYYY-MM-DD>-<slug>.md`; record decision rounds in the plan's Decisions. The plan is temporary: its **Durable doc target** section names the doc that keeps the lasting ideas (existing spec/PRD/doc, else `docs/specs/<slug>.md`) and lists them: behavior, contracts, invariants, behavioral home, key decisions; never steps or code. Implementation distills them there; the plan is deleted once review passes. L3 expects ≥1 ADR in `docs/adr/`.
 
 ## 4. Prefer one cohesive behavioral home
 
