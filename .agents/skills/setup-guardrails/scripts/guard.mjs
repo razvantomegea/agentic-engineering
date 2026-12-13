@@ -157,6 +157,34 @@ function isParentWalk(token) {
   return normalized === '..' || (normalized.startsWith('../') && normalized.split('/').every((p) => p === '..'));
 }
 
+// `git -C src checkout ..` resolves `..` to the work tree and discards every
+// uncommitted edit there. From the work tree itself, `..` is outside the
+// repository and git refuses it, so that form stays allowed.
+function resolvesToProjectRoot(token, cwd, root) {
+  if (!root) return false;
+  const { pattern } = splitPathspec(token);
+  const spec = pattern || '.';
+  if (!cwd || cwd === '$' || /[$~`%]/.test(cwd) || /[$~`%]/.test(spec)) return isParentWalk(token);
+  return resolveFrom(cwd, spec).toLowerCase() === normalize(root).toLowerCase();
+}
+
+function isWholeTreeOperand(token, cwd, root) {
+  return isWholeTreePath(token) || resolvesToProjectRoot(token, cwd, root);
+}
+
+// `--pathspec-from` is the shortest prefix that is not also `--pathspec-file-nul`.
+// `--pathspec-f` is ambiguous and git rejects it, so it is not this option.
+function pathspecFromFile(longs) {
+  let on = false;
+  for (const name of longs) {
+    const enables = name.startsWith('--pathspec-fr') && '--pathspec-from-file'.startsWith(name);
+    const disables = name.startsWith('--no-pathspec-fr') && '--no-pathspec-from-file'.startsWith(name);
+    if (disables) on = false;
+    else if (enables) on = true;
+  }
+  return on;
+}
+
 // Bare names like `release/v1.2` or `src/a.ts` are valid branch names, so
 // `git checkout -f <name>` can switch branches and wipe dirty files. Without
 // `--`, only an explicit `./` or `../` subpath is unambiguously a file path.
@@ -172,14 +200,15 @@ function longPrefix(longs, full) {
 
 // Forms the config regexes miss: quotes (the tokenizer already removed them),
 // `src/../.`, pathspec magic, globs, option prefixes, and `switch`/`checkout -f`.
-function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
+function gitWorktreeDiscard(git, { incompleteContinuation = false, root } = {}) {
   if (!git) return null;
   const { args } = git;
   const sub = args[0].toLowerCase();
   const { shorts, longs, beforeSep, afterSep, hasSep } = parseGitSubArgs(args);
   const ops = [...beforeSep, ...afterSep];
   if (incompleteContinuation && !hasSep && ops.length === 1 && ops[0] === '\\') return null;
-  if ((sub === 'checkout' || sub === 'restore') && ops.some(isWholeTreePath)) {
+  const whole = (op) => isWholeTreeOperand(op, git.cwd, root);
+  if ((sub === 'checkout' || sub === 'restore') && (ops.some(whole) || (pathspecFromFile(longs) && ops.length === 0))) {
     const rule = sub === 'checkout' ? 'git-checkout-all' : 'git-restore-all';
     const message = sub === 'checkout' ? 'git checkout . discards all changes' : 'git restore . discards all changes';
     return { rule, message };
@@ -396,6 +425,10 @@ function unwrapCommand(tokens, startCwd) {
       }
       continue;
     }
+    if (cmd === 'builtin') {
+      i += 1;
+      continue;
+    }
     if (cmd === 'command') {
       let j = i + 1;
       while (j < tokens.length && tokens[j].startsWith('-')) {
@@ -551,10 +584,20 @@ const GIT_TAKES_ARG = new Set([
   '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source',
 ]);
 
+function rememberAlias(aliases, assignment) {
+  const eq = assignment.indexOf('=');
+  if (eq <= 0) return;
+  const key = assignment.slice(0, eq).toLowerCase();
+  if (!key.startsWith('alias.')) return;
+  const name = key.slice('alias.'.length);
+  if (name) aliases.set(name, assignment.slice(eq + 1));
+}
+
 function gitInvocation(tokens, startCwd) {
   if (executableName(tokens[0]) !== 'git') return null;
   let cwd = startCwd;
   let workTree = null;
+  const aliases = new Map();
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith('-')) {
     const opt = tokens[i];
@@ -571,6 +614,7 @@ function gitInvocation(tokens, startCwd) {
       const val = eq === -1 ? tokens[i++] : opt.slice(eq + 1);
       if (name === '-C') cwd = advanceCwd(cwd, val);
       else if (name === '--work-tree') workTree = advanceCwd(cwd, val);
+      else if (name === '-c') rememberAlias(aliases, val);
     }
   }
   if (i >= tokens.length) return null;
@@ -578,7 +622,58 @@ function gitInvocation(tokens, startCwd) {
     if (/[$~`%]/.test(cwd) || /[$~`%]/.test(workTree)) cwd = '$';
     else if (!isInside(normalize(cwd), workTree)) cwd = workTree;
   }
-  return { args: tokens.slice(i), cwd };
+  return { args: tokens.slice(i), cwd, aliases };
+}
+
+// `git -c alias.x='checkout .' x` runs `checkout .`. Shell aliases (`!...`)
+// append the remaining arguments and run from the shell. Follow a short chain
+// (`alias.a=b`, `alias.b='checkout .'`) and hand the result back to checkShell.
+function aliasCommand(git) {
+  if (!git?.aliases?.size || !git.args?.length) return null;
+  let args = git.args;
+  const seen = new Set();
+  for (let depth = 0; depth < 8; depth += 1) {
+    const name = args[0].toLowerCase();
+    if (!git.aliases.has(name) || seen.has(name)) break;
+    seen.add(name);
+    const body = git.aliases.get(name).trim();
+    if (!body) return null;
+    const rest = args.slice(1);
+    if (body.startsWith('!')) {
+      const script = body.slice(1);
+      return rest.length ? `${script} ${joinCommandTokens(rest)}` : script;
+    }
+    const bodyArgs = body.split(/\s+/).filter(Boolean);
+    if (!bodyArgs.length) return null;
+    args = [...bodyArgs, ...rest];
+  }
+  if (args === git.args) return null;
+  return `git ${joinCommandTokens(args)}`;
+}
+
+const SHELL_CD = new Set(['cd', 'pushd', 'set-location', 'push-location']);
+
+function cdTarget(tokens) {
+  for (let i = 1; i < tokens.length; i += 1) {
+    const arg = tokens[i];
+    if (arg === '--') return tokens[i + 1] || null;
+    if (arg === '-') return null;
+    if (arg.startsWith('-')) continue;
+    return arg;
+  }
+  return null;
+}
+
+// `cd` and `pushd` apply to later commands in the same shell (`cd src && git …`).
+// `popd` and a bare `cd` (home / previous directory) make the directory unknown.
+function nextShellCwd(tokens, cwd) {
+  if (!tokens.length) return cwd;
+  const cmd = executableName(tokens[0]);
+  if (cmd === 'popd' || cmd === 'pop-location') return '$';
+  if (!SHELL_CD.has(cmd)) return cwd;
+  const dest = cdTarget(tokens);
+  if (!dest) return '$';
+  return advanceCwd(cwd, dest);
 }
 
 // `git rm -rf` deletes tracked files and throws away uncommitted contents.
@@ -837,8 +932,9 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     const hit = checkShell(inner, ctx, depth + 1);
     if (hit) return hit;
   }
+  let shellCwd = ctx.cwd;
   for (const seg of segments(text)) {
-    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
+    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, shellCwd);
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
@@ -852,7 +948,7 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     }
     const opts = { incompleteContinuation: unjoined && !seg.afterContinuation && seg.endsWithContinuation };
     const git = gitInvocation(tokens, segCwd);
-    const discard = gitWorktreeDiscard(git, opts);
+    const discard = gitWorktreeDiscard(git, { ...opts, root: ctx.root });
     if (discard) return discard;
     const targets = deletionTargets(tokens, opts);
     if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
@@ -865,11 +961,17 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     if (gitSubmoduleDiscards(git)) {
       return { rule: 'git-submodule-force', message: 'git submodule update/deinit -f discards uncommitted submodule work' };
     }
+    const aliased = aliasCommand(git);
+    if (aliased) {
+      const hit = checkShell(aliased, { ...ctx, cwd: segCwd }, depth + 1);
+      if (hit) return hit;
+    }
     const inner = shellWrapperPayload(tokens, segCwd) ?? gitSubmoduleForeach(git, ctx.root);
     if (inner) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
     }
+    shellCwd = nextShellCwd(tokens, shellCwd);
   }
   return null;
 }
