@@ -270,6 +270,54 @@ test('a project inside the OS temp dir is not disposable', () => {
   assert.equal(bash(`rm -rf ${path.join(os.tmpdir(), 'scratch')}`, root), null);
 });
 
+test('parent paths, pathspec files, and one-shot aliases cannot discard the work tree', () => {
+  const blocked = {
+    'git -C src checkout ..': 'git-checkout-all',
+    'git -C src restore ..': 'git-restore-all',
+    'git -C src checkout -- ..': 'git-checkout-all',
+    'git -C src restore ".."': 'git-restore-all',
+    'git -C sub/nested restore ../..': 'git-restore-all',
+    'git -C sub/nested checkout -- ../..': 'git-checkout-all',
+    'cd src && git restore ..': 'git-restore-all',
+    'cd src && git checkout ..': 'git-checkout-all',
+    'cd sub/nested && git checkout -- ../..': 'git-checkout-all',
+    'builtin cd src && git restore ..': 'git-restore-all',
+    'pushd src && git checkout ..': 'git-checkout-all',
+    'Set-Location src; git restore ..': 'git-restore-all',
+    'printf . | git checkout --pathspec-from-file=-': 'git-checkout-all',
+    'git restore --pathspec-from-file=-': 'git-restore-all',
+    'git checkout --pathspec-from-file=list.txt': 'git-checkout-all',
+    'git checkout --pathspec-from-fil=list.txt': 'git-checkout-all',
+    'git restore --pathspec-from=list.txt': 'git-restore-all',
+    'git -c alias.x="checkout ." x': 'git-checkout-all',
+    'git -c alias.x="restore ." x': 'git-restore-all',
+    'git -c alias.x="reset --hard" x': 'git-reset-hard',
+    'git -c alias.x="clean -fd" x': 'git-clean-force',
+    'git -c alias.x="!rm -rf src" x': 'recursive-delete',
+    'git -c alias.x="!git checkout ." x': 'git-checkout-all',
+    'git -c alias.boom="!rm -rf" boom src': 'recursive-delete',
+    'git -c alias.a=b -c alias.b="checkout ." a': 'git-checkout-all',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'git checkout ..',
+    'git -C src checkout ../..',
+    'git -C sub/nested restore ..',
+    'cd src && git restore ./a.ts',
+    'cd sub/nested && git restore ..',
+    'cd src && rm -rf ../node_modules',
+    'git checkout --pathspec-from-file=list.txt --no-pathspec-from-file -- src/a.ts',
+    'git -c alias.st=status st',
+    'git -c alias.co=checkout co -- src/a.ts',
+    'git -c color.ui=false status',
+    'git -c alias.checkout="status" checkout -- src/a.ts',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('git submodule -f discards uncommitted submodule work', () => {
   for (const command of [
     'git submodule update -f',
