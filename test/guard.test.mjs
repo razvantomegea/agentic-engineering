@@ -230,7 +230,14 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('rm -rf ~/projects')), 'recursive-delete');
   assert.equal(rule(bash('rm -rf $HOME')), 'recursive-delete');
   assert.equal(rule(bash('cd /tmp && rm -fr /work/app/src')), 'recursive-delete');
-  assert.equal(bash('rm -r src/file.txt'), null, 'not forced');
+  assert.equal(bash('rm -r src/file.txt'), null, 'not forced, and not a directory');
+  assert.equal(rule(bash('rm --recursive --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --r --f src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -r --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --recur -f src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --fo --recursive src')), 'recursive-delete');
+  assert.equal(bash('rm --r --f node_modules'), null);
+  assert.equal(bash('rm --recursive --forc dist/*'), null);
   assert.equal(rule(bash('git rm -rf .')), 'recursive-delete');
   assert.equal(rule(bash('git rm -fr src')), 'recursive-delete');
   assert.equal(rule(bash('git rm -r -f src')), 'recursive-delete');
@@ -249,6 +256,15 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('git rm -n --forc --no-dry-run -r src')), 'recursive-delete');
   assert.equal(bash('git rm --forc -r node_modules'), null);
   assert.equal(bash('git rm --forc -n -r src'), null, 'dry-run removes nothing');
+  assert.equal(rule(bash('git rm -n --no-d -rf .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -n --no-dry -rf .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -n --no-dry-r -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm --dry-run --no-d -rf .')), 'recursive-delete');
+  assert.equal(bash('git rm --d -rf src'), null, '--d is --dry-run');
+  assert.equal(bash('git rm -n --no-d --dry-run -rf .'), null, 'a later --dry-run wins');
+  assert.equal(bash('git rm --no-dry-run -n -rf src'), null, 'a later -n wins');
+  assert.equal(bash('git rm -n --no-quiet -rf src'), null, '--no-quiet does not cancel the dry run');
+  assert.equal(bash('git rm -n --no-d -rf node_modules'), null);
   assert.equal(bash('git rm --forc src/a.ts'), null, 'one file, same as git rm -f');
   assert.equal(bash('git rm -rf node_modules'), null);
   assert.equal(bash('git rm -rf dist/*'), null);
@@ -257,6 +273,25 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(bash('git rm -rf --dry-run src'), null);
   assert.equal(bash('git rm -n -rf src'), null);
   assert.equal(bash('git commit -m "git rm -rf src"'), null);
+});
+
+test('non-interactive rm -r deletes a real source directory without --force', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-rm-'));
+  try {
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'unstaged');
+    fs.writeFileSync(path.join(root, 'file.txt'), 'one');
+    fs.mkdirSync(path.join(root, 'node_modules'));
+    for (const command of ['rm -r src', 'rm -R src', 'rm --recursive src', 'rm --r src', 'rm --recursive --verbose src', 'sudo rm -r src']) {
+      assert.equal(rule(bash(command, root)), 'recursive-delete', command);
+    }
+    assert.equal(bash('rm -r file.txt', root), null);
+    assert.equal(bash('rm -r node_modules', root), null);
+    assert.equal(bash('rm --recursive node_modules', root), null);
+    assert.equal(bash('rm --r node_modules', root), null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('a project inside the OS temp dir is not disposable', () => {
