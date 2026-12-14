@@ -495,7 +495,34 @@ function shellWrapperPayload(tokens, startCwd) {
   return null;
 }
 
-function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
+// GNU rm accepts unique abbreviations (`--r` is `--recursive`, `--forc` is `--force`).
+const GNU_RM_LONG = [
+  '--force', '--recursive', '--dir', '--interactive', '--verbose', '--help', '--version',
+  '--one-file-system', '--no-preserve-root', '--preserve-root',
+];
+
+function uniqueLongOption(name, options) {
+  if (!name.startsWith('--') || name.length < 3) return null;
+  const matches = options.filter((opt) => opt.startsWith(name));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+// Non-interactive `rm -r dir` deletes the directory without `--force`: a prompt
+// happens only when stdin is a terminal. A missing path is not a directory
+// (`rm -r` then errors and removes nothing). Globs and `$` can expand to one.
+function mayRemoveTree(target, cwd) {
+  if (!target || !cwd || /[$~`%]/.test(target) || /[$~`%]/.test(cwd)) return true;
+  const slash = target.replace(/\\/g, '/');
+  const concrete = concreteTarget(target);
+  if (concrete !== slash) return true;
+  try {
+    return fs.lstatSync(resolveFrom(cwd, concrete)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function deletionTargets(tokens, { incompleteContinuation = false, cwd = '' } = {}) {
   const cmd = executableName(tokens[0]);
   if (cmd === 'rm' && !tokens.slice(1).some(isPsRmFlag)) {
     const flags = [];
@@ -511,9 +538,11 @@ function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
       else targets.push(w);
     }
     const short = flags.filter((f) => !f.startsWith('--')).join('');
-    const recursive = /[rR]/.test(short) || flags.includes('--recursive');
-    const force = /f/.test(short) || flags.includes('--force');
-    if (recursive && force) {
+    const longNames = flags.filter((f) => f.startsWith('--')).map((f) => f.toLowerCase().split('=')[0]);
+    const recursive = /[rR]/.test(short) || longNames.some((name) => uniqueLongOption(name, GNU_RM_LONG) === '--recursive');
+    const force = /f/.test(short) || longNames.some((name) => uniqueLongOption(name, GNU_RM_LONG) === '--force');
+    const tree = recursive && (force || targets.some((t) => mayRemoveTree(t, cwd)));
+    if (tree) {
       if (incompleteContinuation && targets.length === 1 && targets[0] === '\\') return null;
       return targets;
     }
@@ -581,10 +610,29 @@ function gitInvocation(tokens, startCwd) {
   return { args: tokens.slice(i), cwd };
 }
 
+// Boolean options `git rm` actually parses. A token is one of them only when it
+// is a unique prefix, which is the rule git uses (`--no-d` is `--no-dry-run`,
+// `--d` is `--dry-run`, `--no` is ambiguous and not an option).
+const GIT_RM_BOOL = [
+  '--dry-run', '--quiet', '--cached', '--force', '--ignore-unmatch', '--sparse',
+  '--pathspec-from-file', '--pathspec-file-nul',
+];
+
+function gitRmLong(name) {
+  if (!name.startsWith('--') || name.length < 3) return null;
+  const negated = name.startsWith('--no-');
+  const stem = negated ? `--${name.slice(5)}` : name;
+  if (stem.length < 3) return null;
+  const matches = GIT_RM_BOOL.filter((opt) => opt.startsWith(stem));
+  if (matches.length !== 1) return null;
+  return { option: matches[0], negated };
+}
+
 // `git rm -rf` deletes tracked files and throws away uncommitted contents.
-// The config regex blocks exact `--force`. Unique prefixes (`--forc`, `--f`)
-// are the same flag. `-r` without force refuses a dirty file. `-n` / `--dry-run`
-// removes nothing (unless cancelled by `--no-dry-run`). `-R` is not a git rm flag.
+// Unique prefixes (`--forc`, `--f`) are `--force`. `-r` without force refuses a
+// dirty file. `-n` / `--dry-run` removes nothing unless a later unique prefix of
+// `--no-dry-run` (`--no-d`, `--no-dry`, `--no-dry-r`) turns the dry run off.
+// `-R` is not a git rm flag. This git has no `--recursive` long option.
 function gitRmForceTargets(git) {
   if (!git || git.args[0].toLowerCase() !== 'rm') return null;
   const paths = [];
@@ -602,12 +650,9 @@ function gitRmForceTargets(git) {
       }
       if (arg.startsWith('--')) {
         const name = arg.toLowerCase().split('=')[0];
-        // `--f` is `--force` (`--no-force` does not start with `--f`). `--n` is
-        // ambiguous with `--no-dry-run`, so only a `--no-f...` prefix clears force.
-        if (name.length >= 6 && '--no-force'.startsWith(name)) force = false;
-        else if (name.length >= 3 && '--force'.startsWith(name)) force = true;
-        else if (arg === '--dry-run' || arg.startsWith('--dry-run=')) dryRun = true;
-        else if (arg === '--no-dry-run') dryRun = false;
+        const classified = gitRmLong(name);
+        if (classified?.option === '--force') force = !classified.negated;
+        else if (classified?.option === '--dry-run') dryRun = !classified.negated;
         else if (arg === '--recursive' || arg.startsWith('--recursive=')) recursive = true;
         else if (arg === '--no-recursive') recursive = false;
         else if (arg === '--pathspec-from-file') {
@@ -854,7 +899,7 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     const git = gitInvocation(tokens, segCwd);
     const discard = gitWorktreeDiscard(git, opts);
     if (discard) return discard;
-    const targets = deletionTargets(tokens, opts);
+    const targets = deletionTargets(tokens, { ...opts, cwd: segCwd });
     if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
     }
