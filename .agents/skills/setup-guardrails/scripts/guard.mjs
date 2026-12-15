@@ -265,17 +265,89 @@ function decodeAnsiC(command, start) {
   return { text, next: closed ? i + 1 : i };
 }
 
+// `{rm,-rf,src}` is three words. Quoted braces are literal. A huge expansion
+// fails closed so a nested list cannot hide a command or stall the hook.
+function expandBraces(word, budget) {
+  const m = /\{([^{}]+)\}/.exec(word);
+  if (!m || !m[1].includes(',')) return [word];
+  const parts = m[1].split(',');
+  const prefix = word.slice(0, m.index);
+  const suffix = word.slice(m.index + m[0].length);
+  const out = [];
+  for (const part of parts) {
+    budget.n += 1;
+    if (budget.n > budget.max) return null;
+    const next = expandBraces(prefix + part + suffix, budget);
+    if (!next) return null;
+    out.push(...next);
+  }
+  return out;
+}
+
+function blankSegment(afterContinuation = false) {
+  return { tokens: [], afterContinuation, endsWithContinuation: false, braceOverflow: false };
+}
+
+// Longest match first. `&>` is a redirection, not a background operator.
+const REDIR_OPS = ['&>>', '&>', '<<<', '<<-', '<<', '<>', '>|', '>&', '<&', '>>', '>', '<'];
+
+function matchRedir(command, i) {
+  for (const op of REDIR_OPS) {
+    if (command.startsWith(op, i)) return op;
+  }
+  return null;
+}
+
+// The filename (or fd) after a redirection operator. Stops before another
+// metacharacter so `<(` stays a process substitution and `>(` does too.
+function readRedirectTarget(command, i) {
+  let j = i;
+  while (j < command.length && command[j] !== '\n' && /\s/.test(command[j])) j += 1;
+  if (j >= command.length || command[j] === '\n' || ';|&(){}'.includes(command[j])) return j;
+  if (command[j] === '"' || command[j] === "'") {
+    const q = command[j];
+    j += 1;
+    while (j < command.length && command[j] !== q) {
+      if (q === '"' && command[j] === '\\') j += 1;
+      j += 1;
+    }
+    return j < command.length ? j + 1 : j;
+  }
+  while (j < command.length && !/[\s;|&(){}<>]/.test(command[j])) j += 1;
+  return j;
+}
+
 // Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
-// new segment at ; & | and newlines. Tracks whether a segment followed `\<newline>`.
+// new segment at ; & | ( ) and newlines. `{` `}` are segment boundaries only
+// as their own words (brace groups), not inside `{a,b}`. Redirections are
+// dropped, including a fd glued on (`rm</dev/null`, `2>/dev/null`). Tracks
+// whether a segment followed `\<newline>`.
 function segments(command) {
-  const out = [{ tokens: [], afterContinuation: false, endsWithContinuation: false }];
+  const out = [blankSegment()];
   let token = '';
   let quote = null;
   let hasToken = false;
+  let braceQuoted = false;
   const push = () => {
-    if (hasToken) out[out.length - 1].tokens.push(token);
+    if (hasToken) {
+      const seg = out[out.length - 1];
+      const words = braceQuoted ? [token] : expandBraces(token, { n: 0, max: 48 });
+      if (!words) {
+        seg.braceOverflow = true;
+        seg.tokens.push(token);
+      } else {
+        for (const w of words) if (w !== '') seg.tokens.push(w);
+      }
+    }
     token = '';
     hasToken = false;
+    braceQuoted = false;
+  };
+  const boundary = (continued) => {
+    push();
+    if (continued) out[out.length - 1].endsWithContinuation = true;
+    if (out[out.length - 1].tokens.length || out[out.length - 1].braceOverflow) out.push(blankSegment(continued));
+    else out[out.length - 1].afterContinuation = continued;
   };
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
@@ -286,10 +358,12 @@ function segments(command) {
       } else if (ch === quote) {
         quote = null;
       } else {
+        if (ch === '{' || ch === '}') braceQuoted = true;
         token += ch;
       }
     } else if (ch === '$' && command[i + 1] === "'") {
       const decoded = decodeAnsiC(command, i + 2);
+      if (decoded.text.includes('{') || decoded.text.includes('}')) braceQuoted = true;
       token += decoded.text;
       hasToken = true;
       i = decoded.next - 1;
@@ -298,19 +372,29 @@ function segments(command) {
       hasToken = true;
     } else if (/\s/.test(ch) && ch !== '\n') {
       push();
-    } else if (ch === ';' || ch === '&' || ch === '|' || ch === '\n') {
-      const continued = ch === '\n' && ((i > 0 && command[i - 1] === '\\') || (i > 1 && command[i - 1] === '\r' && command[i - 2] === '\\'));
-      push();
-      if (continued) out[out.length - 1].endsWithContinuation = true;
-      if (out[out.length - 1].tokens.length) out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false });
-      else out[out.length - 1].afterContinuation = continued;
+    } else if ((ch === '{' || ch === '}') && !hasToken && (i + 1 >= command.length || /[\s;|&()\n]/.test(command[i + 1]))) {
+      if (out[out.length - 1].tokens.length) out.push(blankSegment());
     } else {
-      token += ch;
-      hasToken = true;
+      const op = matchRedir(command, i);
+      if (op) {
+        if (/^\d+$/.test(token) && !op.startsWith('&')) {
+          token = '';
+          hasToken = false;
+          braceQuoted = false;
+        } else if (hasToken) push();
+        // Always step past the operator. A following `(` is not the filename.
+        i = Math.max(readRedirectTarget(command, i + op.length), i + op.length) - 1;
+      } else if (ch === ';' || ch === '&' || ch === '|' || ch === '\n' || ch === '(' || ch === ')') {
+        const continued = ch === '\n' && ((i > 0 && command[i - 1] === '\\') || (i > 1 && command[i - 1] === '\r' && command[i - 2] === '\\'));
+        boundary(continued);
+      } else {
+        token += ch;
+        hasToken = true;
+      }
     }
   }
   push();
-  return out.filter((s) => s.tokens.length);
+  return out.filter((s) => s.tokens.length || s.braceOverflow);
 }
 
 const SUDO_LONG_ARGS = new Set([
@@ -327,15 +411,33 @@ const WRAPPER_ARG_FLAGS = {
   timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
 };
 
-// Strips leading ENV=val assignments and command wrappers (sudo, env, nohup,
-// command, nice, time, exec, stdbuf, setsid, timeout) so downstream checks see
-// the underlying executable and effective working directory.
+// Reserved words that precede the real command (`if`, `then`, `!`, `coproc`).
+// `{` `}` are already segment boundaries; they stay here if one is left over.
+const SHELL_KEYWORDS = new Set([
+  '!', '{', '}', 'if', 'then', 'else', 'elif', 'fi',
+  'while', 'until', 'do', 'done', 'for', 'case', 'esac', 'select', 'coproc',
+]);
+
+function skipCommandPrefix(tokens, i) {
+  while (i < tokens.length) {
+    if (SHELL_KEYWORDS.has(tokens[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) {
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+// Strips leading ENV=val assignments, shell keywords, and command wrappers
+// (sudo, env, nohup, command, nice, time, exec, stdbuf, setsid, timeout) so
+// downstream checks see the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd) {
   let cwd = startCwd;
   const nested = [];
   let i = 0;
   while (i < tokens.length) {
-    while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i += 1;
+    i = skipCommandPrefix(tokens, i);
     if (i >= tokens.length) break;
     const cmd = executableName(tokens[i]);
     if (cmd === 'sudo') {
@@ -838,6 +940,9 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     if (hit) return hit;
   }
   for (const seg of segments(text)) {
+    if (seg.braceOverflow) {
+      return { rule: 'guard-error', message: 'Brace expansion is too large to check' };
+    }
     const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);

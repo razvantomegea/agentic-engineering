@@ -384,6 +384,61 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
   }
 });
 
+test('shell syntax cannot hide a command that deletes or discards work', () => {
+  const blocked = {
+    '(rm -rf src)': 'recursive-delete',
+    '{ rm -rf src; }': 'recursive-delete',
+    '! rm -rf src': 'recursive-delete',
+    'if true; then rm -rf src; fi': 'recursive-delete',
+    'while true; do rm -rf src; break; done': 'recursive-delete',
+    'for f in src; do rm -rf src; done': 'recursive-delete',
+    'until false; do rm -rf src; break; done': 'recursive-delete',
+    '</dev/null rm -rf src': 'recursive-delete',
+    '< /dev/null rm -rf src': 'recursive-delete',
+    '2>/dev/null rm -rf src': 'recursive-delete',
+    'rm</dev/null -rf src': 'recursive-delete',
+    'rm -rf</dev/null src': 'recursive-delete',
+    '&>/dev/null rm -rf src': 'recursive-delete',
+    'coproc rm -rf src': 'recursive-delete',
+    'coproc FOO { rm -rf src; }': 'recursive-delete',
+    'f() { rm -rf src; }; f': 'recursive-delete',
+    'function f { rm -rf src; }; f': 'recursive-delete',
+    '{rm,-rf,src}': 'recursive-delete',
+    '2>&1 rm -rf src': 'recursive-delete',
+    '< /dev/null git checkout --forc HEAD': 'git-checkout-all',
+    '(git checkout --forc HEAD)': 'git-checkout-all',
+    '! git checkout --forc HEAD': 'git-checkout-all',
+    'if true; then git clean --forc; fi': 'git-clean-force',
+    '{ git checkout --forc HEAD; }': 'git-checkout-all',
+    'FOO=1 < /dev/null rm -rf src': 'recursive-delete',
+    '< /dev/null FOO=1 rm -rf src': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    '(rm -rf node_modules)',
+    '{ rm -rf node_modules; }',
+    '! rm -rf dist',
+    'if true; then rm -rf dist; fi',
+    '</dev/null rm -rf node_modules',
+    '< /dev/null echo hello',
+    'if true; then echo ok; fi',
+    '{ echo ok; }',
+    '{rm,-rf,node_modules}',
+    "echo '{rm,-rf,src}'",
+    'rm -rf node_modules 2>/dev/null',
+    'rm</dev/null -rf node_modules',
+    'rm -rf {node_modules,dist}',
+    'echo {a,b}',
+    'echo hello > /tmp/out',
+    'git commit -m "(rm -rf src)"',
+    'git commit -m "{ rm -rf src; }"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('PowerShell Remove-Item and Windows paths', () => {
   assert.equal(bash('Remove-Item -Recurse -Force node_modules', winRoot), null);
   assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);
