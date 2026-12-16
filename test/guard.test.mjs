@@ -484,6 +484,63 @@ test('new suppressions without a reason are blocked', () => {
   assert.equal(edit('// @ts-ignore\nconst a = 2;', '// @ts-ignore\nconst a = 1;'), null, 'existing suppression is not new');
 });
 
+test('trap actions and shell here-strings are checked as commands', () => {
+  const blocked = {
+    "trap 'rm -rf src' EXIT": 'recursive-delete',
+    'trap "rm -rf src" EXIT': 'recursive-delete',
+    "trap -- 'rm -rf src' EXIT": 'recursive-delete',
+    "trap 'rm -rf src' 0": 'recursive-delete',
+    "trap 'rm -rf src' DEBUG": 'recursive-delete',
+    "trap 'git checkout .' EXIT": 'git-checkout-all',
+    "trap 'git reset --hard' ERR": 'git-reset-hard',
+    "builtin trap 'rm -rf src' EXIT": 'recursive-delete',
+    "builtin -- trap 'rm -rf src' EXIT": 'recursive-delete',
+    "command trap 'rm -rf src' EXIT": 'recursive-delete',
+    "sudo trap 'rm -rf src' EXIT": 'recursive-delete',
+    "bash <<< 'rm -rf src'": 'recursive-delete',
+    "bash<<<'rm -rf src'": 'recursive-delete',
+    "bash -- <<< 'rm -rf src'": 'recursive-delete',
+    "bash - <<< 'rm -rf src'": 'recursive-delete',
+    "bash -s <<< 'rm -rf src'": 'recursive-delete',
+    "bash -s /etc/hostname <<< 'rm -rf src'": 'recursive-delete',
+    "sh <<< 'rm -rf src'": 'recursive-delete',
+    "dash <<< 'git clean -fd'": 'git-clean-force',
+    "bash <<< 'true' <<< 'rm -rf src'": 'recursive-delete',
+    "bash <<< 'true' -c 'rm -rf src'": 'recursive-delete',
+    "sudo bash <<< 'rm -rf src'": 'recursive-delete',
+    "env bash <<< 'rm -rf src'": 'recursive-delete',
+    "echo \"$(bash <<< 'rm -rf src')\"": 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'trap -l',
+    'trap -p',
+    'trap -p EXIT',
+    'trap EXIT',
+    'trap - EXIT',
+    "trap '' EXIT",
+    "trap 'echo hi' EXIT",
+    "trap 'rm -rf node_modules' EXIT",
+    'trap -- - EXIT',
+    "bash <<< 'echo hi'",
+    "bash <<< 'npm test'",
+    "bash <<< 'rm -rf node_modules'",
+    "bash <<< 'rm -rf src' <<< 'true'",
+    "bash -c 'echo hi' <<< 'rm -rf src'",
+    "bash <<< 'rm -rf src' -c 'true'",
+    "echo <<< 'rm -rf src'",
+    "cat <<< 'rm -rf src'",
+    "bash ./run.sh <<< 'rm -rf src'",
+    "bash <<< 'rm -rf src' ./run.sh",
+    "bash - ./run.sh <<< 'rm -rf src'",
+    'builtin echo hi',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('CLI exits 2 with the rule on stderr, 0 when allowed', () => {
   const run = (payload) =>
     spawnSync(process.execPath, [guardPath], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: posixRoot } });

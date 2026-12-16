@@ -304,6 +304,11 @@ function segments(command) {
       if (continued) out[out.length - 1].endsWithContinuation = true;
       if (out[out.length - 1].tokens.length) out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false });
       else out[out.length - 1].afterContinuation = continued;
+    } else if (command.startsWith('<<<', i)) {
+      // A here-string is its own word even when glued (`bash<<<'rm -rf src'`).
+      push();
+      out[out.length - 1].tokens.push('<<<');
+      i += 2;
     } else {
       token += ch;
       hasToken = true;
@@ -396,6 +401,11 @@ function unwrapCommand(tokens, startCwd) {
       }
       continue;
     }
+    if (cmd === 'builtin') {
+      i += 1;
+      if (i < tokens.length && tokens[i] === '--') i += 1;
+      continue;
+    }
     if (cmd === 'command') {
       let j = i + 1;
       while (j < tokens.length && tokens[j].startsWith('-')) {
@@ -440,8 +450,13 @@ function shellWrapperPayload(tokens, startCwd) {
   const cmd = executableName(tokens[0]);
   if (POSIX_SHELLS.has(cmd)) {
     let hasC = false;
+    let readStdin = false;
     let i = 1;
     while (i < tokens.length) {
+      if (tokens[i] === '<<<') {
+        i += 2;
+        continue;
+      }
       const arg = tokens[i];
       if (arg === '--') {
         i += 1;
@@ -454,13 +469,30 @@ function shellWrapperPayload(tokens, startCwd) {
       }
       if ((arg.startsWith('-') || arg.startsWith('+')) && arg.length > 1) {
         if (arg.startsWith('-') && arg.includes('c')) hasC = true;
+        if (arg.startsWith('-') && arg.includes('s')) readStdin = true;
         i += 1;
         if (arg === '-o' || arg === '+o' || arg === '-O' || arg === '+O') i += 1;
         continue;
       }
       break;
     }
-    return hasC && i < tokens.length ? { command: tokens[i], cwd: startCwd } : null;
+    while (i < tokens.length && tokens[i] === '<<<') i += 2;
+    // `-c` wins: the next operand is the script, and a here-string is only stdin.
+    // `bash -c <<< 'cmd'` is missing that operand and does not run the here-string.
+    if (hasC) return i < tokens.length ? { command: tokens[i], cwd: startCwd } : null;
+    // A bare `-` ends options (`bash - file` runs file). With nothing after it,
+    // or with `-s`, bash reads the script from stdin. The last here-string is that script.
+    if (!readStdin && tokens[i] === '-') {
+      i += 1;
+      while (i < tokens.length && tokens[i] === '<<<') i += 2;
+    }
+    const operand = i < tokens.length ? tokens[i] : null;
+    if (!readStdin && operand !== null) return null;
+    let here = null;
+    for (let h = 0; h < tokens.length - 1; h += 1) {
+      if (tokens[h] === '<<<') here = tokens[h + 1];
+    }
+    return here !== null ? { command: here, cwd: startCwd } : null;
   }
   if (cmd === 'pwsh' || cmd === 'powershell') {
     let cwd = startCwd;
@@ -493,6 +525,19 @@ function shellWrapperPayload(tokens, startCwd) {
     return rest.length ? { command: joinCommandTokens(rest), cwd: startCwd } : null;
   }
   return null;
+}
+
+// `trap 'cmd' SIG` runs cmd later in this shell. `-l` and `-p` only print.
+// `-` and an empty action clear or ignore the signal.
+function trapBody(tokens) {
+  if (executableName(tokens[0]) !== 'trap') return null;
+  let i = 1;
+  if (i < tokens.length && tokens[i] === '--') i += 1;
+  else if (i < tokens.length && /^-[lp]+$/i.test(tokens[i])) return null;
+  if (i >= tokens.length) return null;
+  const body = tokens[i];
+  if (body === '-' || body === '') return null;
+  return body;
 }
 
 function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
@@ -864,6 +909,11 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     }
     if (gitSubmoduleDiscards(git)) {
       return { rule: 'git-submodule-force', message: 'git submodule update/deinit -f discards uncommitted submodule work' };
+    }
+    const trap = trapBody(tokens);
+    if (trap !== null) {
+      const hit = checkShell(trap, { ...ctx, cwd: segCwd }, depth + 1);
+      if (hit) return hit;
     }
     const inner = shellWrapperPayload(tokens, segCwd) ?? gitSubmoduleForeach(git, ctx.root);
     if (inner) {
