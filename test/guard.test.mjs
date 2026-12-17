@@ -384,6 +384,70 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
   }
 });
 
+test('git checkout-index -af overwrites uncommitted work', () => {
+  const blocked = {
+    'git checkout-index -af': 'git-checkout-all',
+    'git checkout-index -fa': 'git-checkout-all',
+    'git checkout-index -a -f': 'git-checkout-all',
+    'git checkout-index -auf': 'git-checkout-all',
+    'git checkout-index -anf': 'git-checkout-all',
+    'git checkout-index "-af"': 'git-checkout-all',
+    'git checkout-index --all -f': 'git-checkout-all',
+    'git checkout-index --all --forc': 'git-checkout-all',
+    'git checkout-index --all --for': 'git-checkout-all',
+    'git checkout-index --all --fo': 'git-checkout-all',
+    'git checkout-index --all --f': 'git-checkout-all',
+    'git checkout-index --a -f': 'git-checkout-all',
+    'git checkout-index --al --quiet -f': 'git-checkout-all',
+    'git checkout-index -af --prefix=./': 'git-checkout-all',
+    'git checkout-index -af --prefix=src/../': 'git-checkout-all',
+    'git checkout-index -af --prefix=': 'git-checkout-all',
+    'git checkout-index -af --prefix=.': 'git-checkout-all',
+    'git checkout-index --prefix=/tmp/out/ -af --no-prefix': 'git-checkout-all',
+    'git checkout-index --prefix=/work/app/ -af': 'git-checkout-all',
+    'git checkout-index --temp -af --no-temp': 'git-checkout-all',
+    'git checkout-index -f --stdin': 'git-checkout-all',
+    'git ls-files | git checkout-index -f --stdin': 'git-checkout-all',
+    'git ls-files -z | git checkout-index -f -z --stdin': 'git-checkout-all',
+    'printf "src/a.ts\\n" | git checkout-index --stdin --forc': 'git-checkout-all',
+    'cd src && git checkout-index -af': 'git-checkout-all',
+    'git -C src checkout-index -af': 'git-checkout-all',
+    'sudo git checkout-index -af': 'git-checkout-all',
+    'git checkout-index --all --force': 'force',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(rule(bash('git checkout-index -af', winRoot)), 'git-checkout-all');
+
+  for (const command of [
+    'git checkout-index -a',
+    'git checkout-index --all',
+    'git checkout-index -f -- src/a.ts',
+    'git checkout-index -af -- src/a.ts',
+    'git checkout-index -f --stdin -- src/a.ts',
+    'git checkout-index -af --stdin',
+    'git checkout-index --all --s',
+    'git checkout-index -af --prefix',
+    'git checkout-index -a -f --no-force',
+    'git checkout-index -af --no-f',
+    'git checkout-index -af --no-all',
+    'git checkout-index -af --no-a',
+    'git checkout-index --stdin --no-stdin -f',
+    'git checkout-index --temp -af',
+    'git checkout-index --all --temp -f',
+    'git checkout-index -af --prefix=/tmp/out/',
+    'git checkout-index -af --prefix=/tmp/out',
+    'git checkout-index --all --p /tmp/out/ -f',
+    'git ls-files | git checkout-index -f --stdin --prefix=/tmp/out/',
+    'git commit -m "checkout-index -af"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+  assert.equal(bash('git checkout-index -af --prefix=C:/temp/', winRoot), null);
+  assert.equal(rule(bash('git checkout-index -af --prefix=C:/work/app/', winRoot)), 'git-checkout-all');
+});
+
 test('PowerShell Remove-Item and Windows paths', () => {
   assert.equal(bash('Remove-Item -Recurse -Force node_modules', winRoot), null);
   assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);
