@@ -170,9 +170,118 @@ function longPrefix(longs, full) {
   return longs.some((name) => name.length >= 3 && full.startsWith(name));
 }
 
+// checkout-index long options. A token matches only when exactly one name
+// starts with it, which is git's unique-prefix rule. `--prefix` and `--stage`
+// take a value; `--force=true` does not.
+const CHECKOUT_INDEX_OPTS = [
+  ['--all', 'all'],
+  ['--no-all', 'no-all'],
+  ['--ignore-skip-worktree-bits', 'skip'],
+  ['--no-ignore-skip-worktree-bits', 'no-skip'],
+  ['--force', 'force'],
+  ['--no-force', 'no-force'],
+  ['--quiet', 'quiet'],
+  ['--no-quiet', 'no-quiet'],
+  ['--no-create', 'no-create'],
+  ['--create', 'create'],
+  ['--index', 'index'],
+  ['--no-index', 'no-index'],
+  ['--stdin', 'stdin'],
+  ['--no-stdin', 'no-stdin'],
+  ['--temp', 'temp'],
+  ['--no-temp', 'no-temp'],
+  ['--prefix', 'prefix'],
+  ['--no-prefix', 'no-prefix'],
+  ['--stage', 'stage'],
+];
+
+function checkoutIndexOption(token) {
+  const eq = token.indexOf('=');
+  const name = (eq === -1 ? token : token.slice(0, eq)).toLowerCase();
+  const hits = CHECKOUT_INDEX_OPTS.filter(([opt]) => opt.startsWith(name));
+  if (hits.length !== 1) return null;
+  const kind = hits[0][1];
+  return { kind, value: eq === -1 ? undefined : token.slice(eq + 1), takesArg: kind === 'prefix' || kind === 'stage' };
+}
+
+// Git concatenates `--prefix` onto each index path. `/tmp/out/` + `src/a.ts`
+// stays outside the work tree. A relative prefix can land on a tracked file
+// (`./`, `src/../`, or `s` + `rc/a.ts`).
+function prefixWritesOutside(prefix, root) {
+  if (!prefix || !root || prefix.includes('..')) return false;
+  const slash = prefix.replace(/\\/g, '/');
+  if (!isAbsolute(slash)) return false;
+  const rootN = normalize(root);
+  if (slash.endsWith('/')) return !isInside(normalize(slash), rootN);
+  if (rootN.toLowerCase().startsWith(slash.toLowerCase())) return false;
+  return !isInside(normalize(slash), rootN);
+}
+
+// `git checkout-index -a -f` overwrites every tracked file under the current
+// directory with the index copy. `--stdin -f` does the same for whatever list
+// is on stdin (`git ls-files | git checkout-index -f --stdin`). `-a` without
+// `-f` refuses existing files. `--temp` writes copies. Mixing `--all` with
+// paths or `--stdin` makes git exit before it writes.
+function checkoutIndexDiscards(git, root) {
+  let all = false;
+  let force = false;
+  let stdin = false;
+  let temp = false;
+  let prefix;
+  const paths = [];
+  let afterSep = false;
+  for (let i = 1; i < git.args.length; i += 1) {
+    const arg = git.args[i];
+    if (afterSep) {
+      paths.push(arg);
+      continue;
+    }
+    if (arg === '--') {
+      afterSep = true;
+      continue;
+    }
+    if (arg.startsWith('--')) {
+      const opt = checkoutIndexOption(arg);
+      if (!opt) return false;
+      if (opt.takesArg) {
+        const val = opt.value !== undefined ? opt.value : git.args[i + 1];
+        if (val === undefined) return false;
+        if (opt.value === undefined) i += 1;
+        if (opt.kind === 'prefix') prefix = val;
+        continue;
+      }
+      if (opt.value !== undefined) return false;
+      if (opt.kind === 'all') all = true;
+      else if (opt.kind === 'no-all') all = false;
+      else if (opt.kind === 'force') force = true;
+      else if (opt.kind === 'no-force') force = false;
+      else if (opt.kind === 'stdin') stdin = true;
+      else if (opt.kind === 'no-stdin') stdin = false;
+      else if (opt.kind === 'temp') temp = true;
+      else if (opt.kind === 'no-temp') temp = false;
+      else if (opt.kind === 'no-prefix') prefix = undefined;
+      continue;
+    }
+    if (arg.startsWith('-') && arg.length > 1) {
+      for (const ch of arg.slice(1)) {
+        if (ch === 'a') all = true;
+        else if (ch === 'f') force = true;
+        else if (!'qunz'.includes(ch)) return false;
+      }
+      continue;
+    }
+    paths.push(arg);
+  }
+  if (!force || temp) return false;
+  if (all && stdin) return false;
+  if ((all || stdin) && paths.length) return false;
+  if (!all && !stdin) return false;
+  return !prefixWritesOutside(prefix, root);
+}
+
 // Forms the config regexes miss: quotes (the tokenizer already removed them),
 // `src/../.`, pathspec magic, globs, option prefixes, and `switch`/`checkout -f`.
-function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
+function gitWorktreeDiscard(git, { incompleteContinuation = false, root } = {}) {
   if (!git) return null;
   const { args } = git;
   const sub = args[0].toLowerCase();
@@ -198,6 +307,9 @@ function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
   }
   if (sub === 'reset' && longPrefix(longs, '--hard')) {
     return { rule: 'git-reset-hard', message: 'git reset --hard discards work' };
+  }
+  if (sub === 'checkout-index' && checkoutIndexDiscards(git, root)) {
+    return { rule: 'git-checkout-all', message: 'git checkout-index -af overwrites uncommitted work' };
   }
   return null;
 }
@@ -852,7 +964,7 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     }
     const opts = { incompleteContinuation: unjoined && !seg.afterContinuation && seg.endsWithContinuation };
     const git = gitInvocation(tokens, segCwd);
-    const discard = gitWorktreeDiscard(git, opts);
+    const discard = gitWorktreeDiscard(git, { ...opts, root: ctx.root });
     if (discard) return discard;
     const targets = deletionTargets(tokens, opts);
     if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
