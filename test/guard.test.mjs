@@ -384,6 +384,49 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
   }
 });
 
+test('dynamic path lists and xargs cannot discard uncommitted work', () => {
+  const blocked = {
+    'git checkout -- $(git diff --name-only)': 'git-checkout-all',
+    'git restore $(git diff --name-only)': 'git-restore-all',
+    'git checkout HEAD -- $(git ls-files -m)': 'git-checkout-all',
+    'git restore --source=HEAD --worktree -- $(git ls-files)': 'git-restore-all',
+    'git checkout $(echo .)': 'git-checkout-all',
+    'git checkout -- "$(echo .)"': 'git-checkout-all',
+    'git checkout -- `git diff --name-only`': 'git-checkout-all',
+    "bash -c 'git checkout -- $(git diff --name-only)'": 'git-checkout-all',
+    'git diff --name-only | xargs git checkout --': 'git-checkout-all',
+    'git ls-files -m | xargs git restore': 'git-restore-all',
+    "git diff --name-only | xargs -d '\\n' git checkout --": 'git-checkout-all',
+    'echo --hard | xargs git reset': 'git-reset-hard',
+    'echo -fd | xargs git clean': 'git-clean-force',
+    "printf '%s\\n' -f main | xargs git switch": 'git-switch-discard',
+    "printf '%s\\n' -rf src | xargs rm": 'recursive-delete',
+    'echo src | xargs rm -rf': 'recursive-delete',
+    'xargs rm -rf src': 'recursive-delete',
+    'echo src | xargs -I {} rm -rf {}': 'recursive-delete',
+    'echo -rf . | xargs git rm': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'git checkout -b release-$(date +%F)',
+    "git checkout -- '$(echo .)'",
+    'git checkout -- src/a.ts',
+    'echo node_modules | xargs rm -rf',
+    'xargs rm -rf node_modules',
+    'echo --soft HEAD | xargs git reset',
+    'echo src/a.ts | xargs git checkout --',
+    'xargs git status',
+    'echo status | xargs git',
+    'xargs echo hello',
+    'git diff --name-only | xargs git add',
+    'echo --hard || xargs git reset',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('PowerShell Remove-Item and Windows paths', () => {
   assert.equal(bash('Remove-Item -Recurse -Force node_modules', winRoot), null);
   assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);
