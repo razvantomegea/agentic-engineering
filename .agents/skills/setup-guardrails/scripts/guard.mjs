@@ -92,16 +92,21 @@ function isPsRmFlag(word) {
 const GIT_SUB_SHORT_ARG = new Set(['b', 'B', 'c', 'C', 's', 'U']);
 const GIT_SUB_LONG_ARG = new Set(['--orphan', '--conflict', '--pathspec-from-file', '--create', '--force-create', '--source']);
 
-function parseGitSubArgs(args) {
+function parseGitSubArgs(args, dynamic = []) {
   const shorts = new Set();
   const longs = [];
   const beforeSep = [];
   const afterSep = [];
   let hasSep = false;
+  let dynamicOperand = false;
+  const noteOperand = (index) => {
+    if (dynamic[index]) dynamicOperand = true;
+  };
   for (let i = 1; i < args.length; i += 1) {
     const arg = args[i];
     if (hasSep) {
       afterSep.push(arg);
+      noteOperand(i);
       continue;
     }
     if (arg === '--') {
@@ -126,8 +131,9 @@ function parseGitSubArgs(args) {
       continue;
     }
     beforeSep.push(arg);
+    noteOperand(i);
   }
-  return { shorts, longs, beforeSep, afterSep, hasSep };
+  return { shorts, longs, beforeSep, afterSep, hasSep, dynamicOperand };
 }
 
 // Separate Git pathspec magic (`:/`, `:/*`, `:(top,glob)**`, `::*`) from the
@@ -176,9 +182,16 @@ function gitWorktreeDiscard(git, { incompleteContinuation = false } = {}) {
   if (!git) return null;
   const { args } = git;
   const sub = args[0].toLowerCase();
-  const { shorts, longs, beforeSep, afterSep, hasSep } = parseGitSubArgs(args);
+  const { shorts, longs, beforeSep, afterSep, hasSep, dynamicOperand } = parseGitSubArgs(args, git.dynamic);
   const ops = [...beforeSep, ...afterSep];
   if (incompleteContinuation && !hasSep && ops.length === 1 && ops[0] === '\\') return null;
+  if ((sub === 'checkout' || sub === 'restore') && dynamicOperand) {
+    const rule = sub === 'checkout' ? 'git-checkout-all' : 'git-restore-all';
+    const message = sub === 'checkout'
+      ? 'dynamic checkout arguments can discard every local change'
+      : 'dynamic restore paths can discard every local change';
+    return { rule, message };
+  }
   if ((sub === 'checkout' || sub === 'restore') && ops.some(isWholeTreePath)) {
     const rule = sub === 'checkout' ? 'git-checkout-all' : 'git-restore-all';
     const message = sub === 'checkout' ? 'git checkout . discards all changes' : 'git restore . discards all changes';
@@ -267,14 +280,35 @@ function decodeAnsiC(command, start) {
 
 // Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
 // new segment at ; & | and newlines. Tracks whether a segment followed `\<newline>`.
+function expansionStart(command, i) {
+  if (command[i - 1] === '\\') return false;
+  if (command[i] === '`') return true;
+  return command[i] === '$' && command[i + 1] === '(' && command[i + 2] !== '(';
+}
+
+function blankSegment(afterContinuation = false, precededByPipe = false) {
+  return {
+    tokens: [],
+    dynamic: [],
+    afterContinuation,
+    endsWithContinuation: false,
+    precededByPipe,
+  };
+}
+
 function segments(command) {
-  const out = [{ tokens: [], afterContinuation: false, endsWithContinuation: false }];
+  const out = [blankSegment()];
   let token = '';
+  let tokenDynamic = false;
   let quote = null;
   let hasToken = false;
   const push = () => {
-    if (hasToken) out[out.length - 1].tokens.push(token);
+    if (hasToken) {
+      out[out.length - 1].tokens.push(token);
+      out[out.length - 1].dynamic.push(tokenDynamic);
+    }
     token = '';
+    tokenDynamic = false;
     hasToken = false;
   };
   for (let i = 0; i < command.length; i += 1) {
@@ -286,6 +320,7 @@ function segments(command) {
       } else if (ch === quote) {
         quote = null;
       } else {
+        if (quote === '"' && expansionStart(command, i)) tokenDynamic = true;
         token += ch;
       }
     } else if (ch === '$' && command[i + 1] === "'") {
@@ -300,11 +335,16 @@ function segments(command) {
       push();
     } else if (ch === ';' || ch === '&' || ch === '|' || ch === '\n') {
       const continued = ch === '\n' && ((i > 0 && command[i - 1] === '\\') || (i > 1 && command[i - 1] === '\r' && command[i - 2] === '\\'));
+      const realPipe = ch === '|' && command[i + 1] !== '|' && command[i - 1] !== '|';
       push();
       if (continued) out[out.length - 1].endsWithContinuation = true;
-      if (out[out.length - 1].tokens.length) out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false });
-      else out[out.length - 1].afterContinuation = continued;
+      if (out[out.length - 1].tokens.length) out.push(blankSegment(continued, realPipe));
+      else {
+        out[out.length - 1].afterContinuation = continued;
+        if (realPipe) out[out.length - 1].precededByPipe = true;
+      }
     } else {
+      if (expansionStart(command, i)) tokenDynamic = true;
       token += ch;
       hasToken = true;
     }
@@ -330,7 +370,8 @@ const WRAPPER_ARG_FLAGS = {
 // Strips leading ENV=val assignments and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout) so downstream checks see
 // the underlying executable and effective working directory.
-function unwrapCommand(tokens, startCwd) {
+function unwrapCommand(tokens, startCwd, dynamic = null) {
+  const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
   const nested = [];
   let i = 0;
@@ -403,7 +444,7 @@ function unwrapCommand(tokens, startCwd) {
         j += 1;
         if (opt === '--') break;
         if (!opt.startsWith('--') && (opt.includes('v') || opt.includes('V'))) {
-          return { tokens: [], cwd, nested };
+          return { tokens: [], dynamic: [], cwd, nested };
         }
       }
       i = j;
@@ -422,7 +463,7 @@ function unwrapCommand(tokens, startCwd) {
     }
     break;
   }
-  return { tokens: tokens.slice(i), cwd, nested };
+  return { tokens: tokens.slice(i), dynamic: flags.slice(i), cwd, nested };
 }
 
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'mksh']);
@@ -551,8 +592,9 @@ const GIT_TAKES_ARG = new Set([
   '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source',
 ]);
 
-function gitInvocation(tokens, startCwd) {
+function gitInvocation(tokens, startCwd, dynamic = null) {
   if (executableName(tokens[0]) !== 'git') return null;
+  const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
   let workTree = null;
   let i = 1;
@@ -578,7 +620,7 @@ function gitInvocation(tokens, startCwd) {
     if (/[$~`%]/.test(cwd) || /[$~`%]/.test(workTree)) cwd = '$';
     else if (!isInside(normalize(cwd), workTree)) cwd = workTree;
   }
-  return { args: tokens.slice(i), cwd };
+  return { args: tokens.slice(i), dynamic: flags.slice(i), cwd };
 }
 
 // `git rm -rf` deletes tracked files and throws away uncommitted contents.
@@ -821,6 +863,130 @@ function shellExpansions(command) {
   return found;
 }
 
+function literalStdin(tokens, newlineItems) {
+  if (!tokens?.length) return null;
+  const cmd = executableName(tokens[0]);
+  const wordsOf = (args) => {
+    const words = [];
+    for (const arg of args) {
+      if (/[$`]/.test(arg)) return null;
+      words.push(...arg.split(/\s+/).filter(Boolean));
+    }
+    return words;
+  };
+  if (cmd === 'echo') {
+    let i = 1;
+    while (i < tokens.length && /^-[neE]+$/.test(tokens[i])) i += 1;
+    const args = tokens.slice(i);
+    if (newlineItems) {
+      if (args.some((arg) => /[$`]/.test(arg) || /[\r\n]/.test(arg))) return null;
+      return [args.join(' ')].filter(Boolean);
+    }
+    return wordsOf(args);
+  }
+  if (cmd !== 'printf' || tokens.length < 2) return null;
+  const format = tokens[1];
+  const args = tokens.slice(2);
+  if (/[$`]/.test(format) || args.some((arg) => /[$`]/.test(arg))) return null;
+  if (!/^(%s|\\n|\\t| )+$/.test(format)) return null;
+  if (newlineItems || format.includes('\\n')) return args.flatMap((arg) => arg.split(/\s+/).filter(Boolean));
+  return wordsOf(args);
+}
+
+function parseXargs(tokens) {
+  if (executableName(tokens[0]) !== 'xargs') return null;
+  let i = 1;
+  let replace = null;
+  let opaqueStdin = false;
+  const takeAttached = (opt, j) => {
+    const rest = opt.slice(j + 1);
+    if (rest) return rest;
+    if (i < tokens.length) return tokens[i++];
+    return '';
+  };
+  while (i < tokens.length) {
+    const opt = tokens[i];
+    if (!opt.startsWith('-') || opt === '-') break;
+    i += 1;
+    if (opt === '--') break;
+    if (opt.startsWith('--')) {
+      const eq = opt.indexOf('=');
+      const name = eq === -1 ? opt : opt.slice(0, eq);
+      const inline = eq === -1 ? null : opt.slice(eq + 1);
+      if (name === '--null' || name === '--arg-file' || name === '--delimiter') opaqueStdin = true;
+      if (name === '--replace') replace = inline === null ? '{}' : inline;
+      const needsValue = new Set(['--arg-file', '--delimiter', '--max-lines', '--max-args', '--max-procs', '--max-chars', '--process-slot-var']);
+      if (needsValue.has(name) && inline === null && i < tokens.length) i += 1;
+      else if (!needsValue.has(name) && name !== '--replace' && name !== '--null' && name !== '--open-tty' && name !== '--interactive' && name !== '--no-run-if-empty' && name !== '--show-limits' && name !== '--verbose' && name !== '--exit' && name !== '--help' && name !== '--version' && name !== '--eof') {
+        opaqueStdin = true;
+      }
+      continue;
+    }
+    for (let j = 1; j < opt.length; j += 1) {
+      const ch = opt[j];
+      if (ch === '0') opaqueStdin = true;
+      else if (ch === 'a' || ch === 'd') {
+        opaqueStdin = true;
+        takeAttached(opt, j);
+        break;
+      } else if (ch === 'I') {
+        replace = takeAttached(opt, j);
+        break;
+      } else if (ch === 'i') {
+        replace = opt.slice(j + 1) || '{}';
+        break;
+      } else if (ch === 'E' || 'LnPs'.includes(ch)) {
+        takeAttached(opt, j);
+        break;
+      } else if (ch !== 'l' && ch !== 'e' && !'rtpxo'.includes(ch)) opaqueStdin = true;
+    }
+  }
+  return { command: tokens.slice(i), replace, opaqueStdin };
+}
+
+function stdinCanDiscard(command) {
+  if (!command.length) return false;
+  const name = executableName(command[0]);
+  if (name === 'rm') return true;
+  if (name !== 'git') return false;
+  const git = gitInvocation(command, '/');
+  if (!git) return true;
+  const sub = (git.args[0] || '').toLowerCase();
+  return ['checkout', 'restore', 'reset', 'clean', 'rm', 'switch'].includes(sub);
+}
+
+function xargsBlock(command) {
+  const name = executableName(command[0]);
+  if (name === 'rm') return { rule: 'recursive-delete', message: 'xargs rm can append flags and paths that delete source' };
+  const git = gitInvocation(command, '/');
+  const sub = git?.args?.[0]?.toLowerCase() || '';
+  if (sub === 'restore') return { rule: 'git-restore-all', message: 'xargs git restore can discard every local change' };
+  if (sub === 'reset') return { rule: 'git-reset-hard', message: 'xargs git reset can append --hard and discard work' };
+  if (sub === 'clean') return { rule: 'git-clean-force', message: 'xargs git clean can append -f and delete untracked files' };
+  if (sub === 'switch') return { rule: 'git-switch-discard', message: 'xargs git switch can append -f and discard local changes' };
+  if (sub === 'rm') return { rule: 'recursive-delete', message: 'xargs git rm can append -rf and delete tracked files' };
+  return { rule: 'git-checkout-all', message: 'xargs git can append a command that discards uncommitted work' };
+}
+
+function xargsBypass(tokens, prevTokens, ctx, depth) {
+  const parsed = parseXargs(tokens);
+  if (!parsed || parsed.command.length === 0) return null;
+  let extras = null;
+  if (parsed.opaqueStdin) extras = null;
+  else if (prevTokens === undefined) extras = [];
+  else extras = literalStdin(prevTokens, parsed.replace !== null);
+  if (extras === null) return stdinCanDiscard(parsed.command) ? xargsBlock(parsed.command) : null;
+  const commands = parsed.replace
+    ? extras.map((item) => parsed.command.map((part) => part.split(parsed.replace).join(item)))
+    : [parsed.command.concat(extras)];
+  for (const cmd of commands) {
+    if (!cmd.length) continue;
+    const hit = checkShell(joinCommandTokens(cmd), ctx, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function checkShellVariant(text, ctx, unjoined, depth) {
   if (depth > MAX_SHELL_DEPTH) {
     return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
@@ -837,8 +1003,9 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     const hit = checkShell(inner, ctx, depth + 1);
     if (hit) return hit;
   }
+  let prevTokens;
   for (const seg of segments(text)) {
-    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
+    const { tokens, cwd: segCwd, nested, dynamic } = unwrapCommand(seg.tokens, ctx.cwd, seg.dynamic);
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
@@ -851,7 +1018,7 @@ function checkShellVariant(text, ctx, unjoined, depth) {
       }
     }
     const opts = { incompleteContinuation: unjoined && !seg.afterContinuation && seg.endsWithContinuation };
-    const git = gitInvocation(tokens, segCwd);
+    const git = gitInvocation(tokens, segCwd, dynamic);
     const discard = gitWorktreeDiscard(git, opts);
     if (discard) return discard;
     const targets = deletionTargets(tokens, opts);
@@ -870,6 +1037,9 @@ function checkShellVariant(text, ctx, unjoined, depth) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
     }
+    const piped = xargsBypass(tokens, seg.precededByPipe ? prevTokens : undefined, { ...ctx, cwd: segCwd }, depth);
+    if (piped) return piped;
+    prevTokens = tokens;
   }
   return null;
 }
