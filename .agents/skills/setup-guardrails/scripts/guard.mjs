@@ -266,16 +266,30 @@ function decodeAnsiC(command, start) {
 }
 
 // Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
-// new segment at ; & | and newlines. Tracks whether a segment followed `\<newline>`.
+// new segment at ; & | and newlines. Tracks whether a segment followed `\<newline>`
+// or a pipe, and keeps the raw segment text so executed substitutions can be expanded.
 function segments(command) {
-  const out = [{ tokens: [], afterContinuation: false, endsWithContinuation: false }];
+  const out = [{ tokens: [], raw: '', afterContinuation: false, endsWithContinuation: false, afterPipe: false }];
   let token = '';
   let quote = null;
   let hasToken = false;
+  let rawStart = 0;
   const push = () => {
     if (hasToken) out[out.length - 1].tokens.push(token);
     token = '';
     hasToken = false;
+  };
+  const closeSegment = (end, next) => {
+    push();
+    out[out.length - 1].raw = command.slice(rawStart, end);
+    if (next.continued) out[out.length - 1].endsWithContinuation = true;
+    if (out[out.length - 1].tokens.length) {
+      out.push({ tokens: [], raw: '', afterContinuation: next.continued, endsWithContinuation: false, afterPipe: next.afterPipe });
+    } else {
+      out[out.length - 1].afterContinuation = next.continued;
+      out[out.length - 1].afterPipe = next.afterPipe;
+    }
+    rawStart = next.rawStart;
   };
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
@@ -298,18 +312,19 @@ function segments(command) {
       hasToken = true;
     } else if (/\s/.test(ch) && ch !== '\n') {
       push();
+    } else if (ch === '|' && command[i + 1] === '|') {
+      closeSegment(i, { continued: false, afterPipe: false, rawStart: i + 2 });
+      i += 1;
     } else if (ch === ';' || ch === '&' || ch === '|' || ch === '\n') {
       const continued = ch === '\n' && ((i > 0 && command[i - 1] === '\\') || (i > 1 && command[i - 1] === '\r' && command[i - 2] === '\\'));
-      push();
-      if (continued) out[out.length - 1].endsWithContinuation = true;
-      if (out[out.length - 1].tokens.length) out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false });
-      else out[out.length - 1].afterContinuation = continued;
+      closeSegment(i, { continued, afterPipe: ch === '|', rawStart: i + 1 });
     } else {
       token += ch;
       hasToken = true;
     }
   }
   push();
+  out[out.length - 1].raw = command.slice(rawStart);
   return out.filter((s) => s.tokens.length);
 }
 
@@ -821,6 +836,160 @@ function shellExpansions(command) {
   return found;
 }
 
+const SHELL_OUTPUT_BLOCK = {
+  rule: 'shell-output',
+  message: 'Shell executes generated input the guard cannot inspect',
+};
+
+// Recover stdout for a literal echo/printf. Anything dynamic stays unknown.
+function literalProducerOutput(tokens, cwd) {
+  const unwrapped = unwrapCommand(tokens, cwd).tokens;
+  if (!unwrapped.length) return null;
+  const cmd = executableName(unwrapped[0]);
+  const args = unwrapped.slice(1);
+  if (args.some((arg) => /[$`]/.test(arg))) return null;
+  if (cmd === 'echo') {
+    let i = 0;
+    let newline = true;
+    while (i < args.length && /^-[neE]+$/.test(args[i])) {
+      if (args[i].includes('e')) return null;
+      if (args[i].includes('n')) newline = false;
+      i += 1;
+    }
+    return `${args.slice(i).join(' ')}${newline ? '\n' : ''}`;
+  }
+  if (cmd === 'printf') {
+    const rest = args[0] === '--' ? args.slice(1) : args;
+    if (rest.length === 1 && !/[%\\]/.test(rest[0])) return rest[0];
+    if (rest.length === 2 && (rest[0] === '%s' || rest[0] === '%s\\n' || rest[0] === '%s\n')) {
+      return rest[0] === '%s' ? rest[1] : `${rest[1]}\n`;
+    }
+  }
+  return null;
+}
+
+function producerOutputFromScript(script, cwd) {
+  const segs = segments(script);
+  if (segs.length !== 1) return null;
+  return literalProducerOutput(segs[0].tokens, cwd);
+}
+
+// Command substitutions strip trailing newlines before the shell parses the result.
+function expandLiteralSubstitutions(raw, cwd) {
+  let out = '';
+  let i = 0;
+  let quote = null;
+  let changed = false;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (quote === "'") {
+      out += ch;
+      if (ch === "'") quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < raw.length) {
+      out += ch + raw[i + 1];
+      i += 2;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+        out += ch;
+        i += 1;
+        continue;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    } else if (ch === '$' && raw[i + 1] === "'") {
+      const decoded = decodeAnsiC(raw, i + 2);
+      out += raw.slice(i, decoded.next);
+      i = decoded.next;
+      continue;
+    }
+    if ((quote === '"' || quote === null) && ch === '$' && raw[i + 1] === '(' && raw[i + 2] !== '(') {
+      const sub = readBalanced(raw, i + 2);
+      if (!sub) return null;
+      const produced = producerOutputFromScript(sub.inner, cwd);
+      if (produced == null) return null;
+      out += produced.replace(/\n+$/, '');
+      changed = true;
+      i = sub.end + 1;
+      continue;
+    }
+    if ((quote === '"' || quote === null) && ch === '`') {
+      const sub = readBacktick(raw, i + 1);
+      if (!sub) return null;
+      const produced = producerOutputFromScript(sub.inner, cwd);
+      if (produced == null) return null;
+      out += produced.replace(/\n+$/, '');
+      changed = true;
+      i = sub.end + 1;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return changed ? out : raw;
+}
+
+function commandWordIsDynamic(tokens) {
+  const word = tokens[0] || '';
+  return word.includes('$(') || word.includes('`');
+}
+
+function shellReadsStdin(tokens, cwd) {
+  const unwrapped = unwrapCommand(tokens, cwd);
+  if (!unwrapped.tokens.length) return false;
+  if (!POSIX_SHELLS.has(executableName(unwrapped.tokens[0]))) return false;
+  if (shellWrapperPayload(unwrapped.tokens, unwrapped.cwd)) return false;
+  for (let i = 1; i < unwrapped.tokens.length; i += 1) {
+    const arg = unwrapped.tokens[i];
+    if (arg === '--') return i === unwrapped.tokens.length - 1;
+    if ((arg.startsWith('-') || arg.startsWith('+')) && arg.length > 1) {
+      if (arg === '-o' || arg === '+o' || arg === '-O' || arg === '+O' || arg === '--rcfile' || arg === '--init-file') i += 1;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function executedProcessScript(raw, tokens, cwd) {
+  const unwrapped = unwrapCommand(tokens, cwd);
+  if (!unwrapped.tokens.length) return null;
+  const cmd = executableName(unwrapped.tokens[0]);
+  const source = cmd === '.' || cmd === 'source';
+  const shell = POSIX_SHELLS.has(cmd);
+  if (!source && !shell) return null;
+  if (shell && shellWrapperPayload(unwrapped.tokens, unwrapped.cwd)) return null;
+  let script = null;
+  for (let i = 1; i < unwrapped.tokens.length; i += 1) {
+    const arg = unwrapped.tokens[i];
+    if (arg === '--') {
+      script = unwrapped.tokens[i + 1] || null;
+      break;
+    }
+    if ((arg.startsWith('-') || arg.startsWith('+')) && arg.length > 1) {
+      if (shell && (arg === '-o' || arg === '+o' || arg === '-O' || arg === '+O' || arg === '--rcfile' || arg === '--init-file')) i += 1;
+      continue;
+    }
+    script = arg;
+    break;
+  }
+  if (!script || !script.startsWith('<(')) return null;
+  const start = raw.indexOf('<(');
+  if (start === -1) return { unknown: true };
+  const sub = readBalanced(raw, start + 2);
+  if (!sub) return { unknown: true };
+  const produced = producerOutputFromScript(sub.inner, cwd);
+  return produced == null ? { unknown: true } : { script: produced };
+}
+
 function checkShellVariant(text, ctx, unjoined, depth) {
   if (depth > MAX_SHELL_DEPTH) {
     return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
@@ -837,13 +1006,36 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     const hit = checkShell(inner, ctx, depth + 1);
     if (hit) return hit;
   }
-  for (const seg of segments(text)) {
+  const segs = segments(text);
+  for (let segIndex = 0; segIndex < segs.length; segIndex += 1) {
+    const seg = segs[segIndex];
     const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
     }
     if (!tokens.length) continue;
+    if (commandWordIsDynamic(tokens)) {
+      const expanded = expandLiteralSubstitutions(seg.raw, segCwd);
+      if (expanded == null || expanded === seg.raw) return SHELL_OUTPUT_BLOCK;
+      const hit = checkShell(expanded, { ...ctx, cwd: segCwd }, depth + 1);
+      if (hit) return hit;
+      continue;
+    }
+    if (seg.afterPipe && shellReadsStdin(seg.tokens, segCwd)) {
+      const produced = segIndex > 0 ? literalProducerOutput(segs[segIndex - 1].tokens, ctx.cwd) : null;
+      if (produced == null) return SHELL_OUTPUT_BLOCK;
+      const hit = checkShell(produced, { ...ctx, cwd: segCwd }, depth + 1);
+      if (hit) return hit;
+      continue;
+    }
+    const proc = executedProcessScript(seg.raw, seg.tokens, segCwd);
+    if (proc?.unknown) return SHELL_OUTPUT_BLOCK;
+    if (proc?.script != null) {
+      const hit = checkShell(proc.script, { ...ctx, cwd: segCwd }, depth + 1);
+      if (hit) return hit;
+      continue;
+    }
     const cmd = executableName(tokens[0]);
     if (['cat', 'type', 'less', 'more', 'head', 'tail', 'get-content', 'gc', 'bat'].includes(cmd)) {
       if (tokens.slice(1).some((t) => isSecretFile(t, config))) {
