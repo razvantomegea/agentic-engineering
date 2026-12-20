@@ -507,18 +507,6 @@ function shellWrapperPayload(tokens, startCwd) {
   return null;
 }
 
-const RM_LONG_OPTIONS = [
-  '--force', '--interactive', '--one-file-system', '--no-preserve-root',
-  '--preserve-root', '--recursive', '--dir', '--verbose', '--help', '--version',
-];
-
-function rmLongOption(flag) {
-  if (!flag.startsWith('--') || flag === '--') return null;
-  const name = flag.toLowerCase().split('=')[0];
-  const hits = RM_LONG_OPTIONS.filter((full) => full.startsWith(name));
-  return hits.length === 1 ? hits[0] : null;
-}
-
 function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
   const cmd = executableName(tokens[0]);
   if (cmd === 'rm' && !tokens.slice(1).some(isPsRmFlag)) {
@@ -535,8 +523,8 @@ function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
       else targets.push(w);
     }
     const short = flags.filter((f) => !f.startsWith('--')).join('');
-    const recursive = /[rR]/.test(short) || flags.some((f) => rmLongOption(f) === '--recursive');
-    const force = /f/.test(short) || flags.some((f) => rmLongOption(f) === '--force');
+    const recursive = /[rR]/.test(short) || flags.includes('--recursive');
+    const force = /f/.test(short) || flags.includes('--force');
     if (recursive && force) {
       if (incompleteContinuation && targets.length === 1 && targets[0] === '\\') return null;
       return targets;
