@@ -257,6 +257,38 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(bash('git rm -rf --dry-run src'), null);
   assert.equal(bash('git rm -n -rf src'), null);
   assert.equal(bash('git commit -m "git rm -rf src"'), null);
+  assert.equal(rule(bash('rm --recursive --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --recursive --fo src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --recursive --f src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --recurs --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --re --fo src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --r --f src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --forc -r src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -r --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --recurs -f src')), 'recursive-delete');
+  assert.equal(bash('rm --recursive --forc node_modules'), null);
+  assert.equal(bash('rm --f src/a.ts'), null, 'force without recursive');
+  assert.equal(bash('rm --dir src'), null, 'empty-dir remove is not recursive');
+});
+
+test('shell cd is applied before later relative deletes', () => {
+  assert.equal(rule(bash('cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd ../.. && rm -rf src', posixRoot, '/work/app/node_modules/pkg')), 'recursive-delete');
+  assert.equal(rule(bash('cd /work/app && rm -rf src', posixRoot, '/tmp/agent')), 'recursive-delete');
+  assert.equal(rule(bash('cd /work/app && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('false || cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd dist || rm -rf src')), 'recursive-delete');
+  assert.equal(bash('cd dist || rm -rf src', posixRoot, '/work/app/dist'), null);
+  assert.equal(rule(bash('builtin cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('command cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd -- .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('pushd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('Set-Location ..; Remove-Item -Recurse -Force src', winRoot, 'C:\\work\\app\\dist')), 'recursive-delete');
+  assert.equal(bash('cd /tmp && rm -rf scratch'), null);
+  assert.equal(bash('cd dist && rm -rf ../node_modules'), null);
+  assert.equal(bash('cd dist && rm -rf src', posixRoot, '/work/app/dist'), null);
+  assert.equal(rule(bash('cd $DIR && rm -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('cd && rm -rf src')), 'recursive-delete');
 });
 
 test('a project inside the OS temp dir is not disposable', () => {

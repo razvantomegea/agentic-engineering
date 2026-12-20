@@ -266,9 +266,9 @@ function decodeAnsiC(command, start) {
 }
 
 // Minimal shell tokenizer: splits on whitespace, honours quotes, and starts a
-// new segment at ; & | and newlines. Tracks whether a segment followed `\<newline>`.
+// new segment at ; & | && || and newlines. Tracks whether a segment followed `\<newline>`.
 function segments(command) {
-  const out = [{ tokens: [], afterContinuation: false, endsWithContinuation: false }];
+  const out = [{ tokens: [], afterContinuation: false, endsWithContinuation: false, join: null }];
   let token = '';
   let quote = null;
   let hasToken = false;
@@ -276,6 +276,14 @@ function segments(command) {
     if (hasToken) out[out.length - 1].tokens.push(token);
     token = '';
     hasToken = false;
+  };
+  const startSegment = (join, continued) => {
+    if (out[out.length - 1].tokens.length) {
+      out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false, join });
+    } else {
+      out[out.length - 1].afterContinuation = continued;
+      if (join) out[out.length - 1].join = join;
+    }
   };
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
@@ -300,10 +308,14 @@ function segments(command) {
       push();
     } else if (ch === ';' || ch === '&' || ch === '|' || ch === '\n') {
       const continued = ch === '\n' && ((i > 0 && command[i - 1] === '\\') || (i > 1 && command[i - 1] === '\r' && command[i - 2] === '\\'));
+      let join = ch === '\n' ? '\n' : ch;
+      if ((ch === '&' || ch === '|') && command[i + 1] === ch) {
+        join = ch + ch;
+        i += 1;
+      }
       push();
       if (continued) out[out.length - 1].endsWithContinuation = true;
-      if (out[out.length - 1].tokens.length) out.push({ tokens: [], afterContinuation: continued, endsWithContinuation: false });
-      else out[out.length - 1].afterContinuation = continued;
+      startSegment(join, continued);
     } else {
       token += ch;
       hasToken = true;
@@ -495,6 +507,18 @@ function shellWrapperPayload(tokens, startCwd) {
   return null;
 }
 
+const RM_LONG_OPTIONS = [
+  '--force', '--interactive', '--one-file-system', '--no-preserve-root',
+  '--preserve-root', '--recursive', '--dir', '--verbose', '--help', '--version',
+];
+
+function rmLongOption(flag) {
+  if (!flag.startsWith('--') || flag === '--') return null;
+  const name = flag.toLowerCase().split('=')[0];
+  const hits = RM_LONG_OPTIONS.filter((full) => full.startsWith(name));
+  return hits.length === 1 ? hits[0] : null;
+}
+
 function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
   const cmd = executableName(tokens[0]);
   if (cmd === 'rm' && !tokens.slice(1).some(isPsRmFlag)) {
@@ -511,8 +535,8 @@ function deletionTargets(tokens, { incompleteContinuation = false } = {}) {
       else targets.push(w);
     }
     const short = flags.filter((f) => !f.startsWith('--')).join('');
-    const recursive = /[rR]/.test(short) || flags.includes('--recursive');
-    const force = /f/.test(short) || flags.includes('--force');
+    const recursive = /[rR]/.test(short) || flags.some((f) => rmLongOption(f) === '--recursive');
+    const force = /f/.test(short) || flags.some((f) => rmLongOption(f) === '--force');
     if (recursive && force) {
       if (incompleteContinuation && targets.length === 1 && targets[0] === '\\') return null;
       return targets;
@@ -683,6 +707,41 @@ function gitSubmoduleForeach(git, root) {
   return { command: joinCommandTokens(rest), cwd };
 }
 
+const CD_COMMANDS = new Set(['cd', 'pushd', 'chdir', 'sl', 'set-location']);
+
+function directoryChange(tokens, cwd) {
+  let i = 0;
+  while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i += 1;
+  if (i >= tokens.length) return null;
+  let cmd = executableName(tokens[i]);
+  if (cmd === 'builtin' || cmd === 'command') {
+    i += 1;
+    while (i < tokens.length && tokens[i].startsWith('-')) {
+      if (tokens[i] !== '--' && !tokens[i].startsWith('--') && (tokens[i].includes('v') || tokens[i].includes('V'))) {
+        return null;
+      }
+      i += 1;
+      if (tokens[i - 1] === '--') break;
+    }
+    if (i >= tokens.length) return null;
+    cmd = executableName(tokens[i]);
+  }
+  if (cmd === 'popd') return '$';
+  if (!CD_COMMANDS.has(cmd)) return null;
+  i += 1;
+  while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+    if (tokens[i] === '--') {
+      i += 1;
+      break;
+    }
+    i += 1;
+  }
+  if (i >= tokens.length) return '$';
+  const dest = tokens[i];
+  if (!dest || dest === '-' || /[$~`%]/.test(dest) || !cwd || /[$~`%]/.test(cwd)) return '$';
+  return advanceCwd(cwd, dest);
+}
+
 function deletionAllowed(target, { root, cwd, config }) {
   // Variables and home shortcuts can't be resolved statically: block them.
   if (!target || !cwd || /[$~`%]/.test(target) || /[$~`%]/.test(cwd)) return false;
@@ -837,12 +896,31 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     const hit = checkShell(inner, ctx, depth + 1);
     if (hit) return hit;
   }
+  let shellCwd = ctx.cwd;
+  let pendingCwd = null;
   for (const seg of segments(text)) {
-    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
+    let checkCwd = shellCwd;
+    let altCwd = null;
+    if (seg.join === '&&') {
+      if (pendingCwd) shellCwd = pendingCwd;
+      checkCwd = shellCwd;
+    } else if (seg.join === ';' || seg.join === '\n') {
+      if (pendingCwd) {
+        altCwd = shellCwd;
+        shellCwd = pendingCwd;
+      }
+      checkCwd = shellCwd;
+    } else if (seg.join === '||' || seg.join === '|' || seg.join === '&') {
+      checkCwd = shellCwd;
+    }
+    pendingCwd = null;
+    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, checkCwd);
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
     }
+    const moved = directoryChange(seg.tokens, segCwd);
+    if (moved) pendingCwd = moved;
     if (!tokens.length) continue;
     const cmd = executableName(tokens[0]);
     if (['cat', 'type', 'less', 'more', 'head', 'tail', 'get-content', 'gc', 'bat'].includes(cmd)) {
@@ -855,12 +933,20 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     const discard = gitWorktreeDiscard(git, opts);
     if (discard) return discard;
     const targets = deletionTargets(tokens, opts);
-    if (targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd: segCwd })))) {
+    const blockedDelete = (cwd) => targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd })));
+    if (blockedDelete(segCwd) || (altCwd && blockedDelete(altCwd))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
     }
     const gitTargets = gitRmForceTargets(git);
     if (gitTargets && (gitTargets.length === 0 || !gitTargets.every((t) => deletionAllowed(t, { ...ctx, cwd: git.cwd })))) {
       return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
+    }
+    if (altCwd) {
+      const gitAlt = gitInvocation(tokens, altCwd);
+      const altGitTargets = gitRmForceTargets(gitAlt);
+      if (altGitTargets && (altGitTargets.length === 0 || !altGitTargets.every((t) => deletionAllowed(t, { ...ctx, cwd: gitAlt.cwd })))) {
+        return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${config.deletableDirs.join(', ')} or the OS temp dir` };
+      }
     }
     if (gitSubmoduleDiscards(git)) {
       return { rule: 'git-submodule-force', message: 'git submodule update/deinit -f discards uncommitted submodule work' };
