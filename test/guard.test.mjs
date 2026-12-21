@@ -384,6 +384,71 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
   }
 });
 
+test('util-linux wrappers cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    'flock . rm -rf src': 'recursive-delete',
+    'flock -x . rm -rf src': 'recursive-delete',
+    'flock -w 1 . rm -rf src': 'recursive-delete',
+    'flock . -c "rm -rf src"': 'recursive-delete',
+    'flock -x . -c "rm -rf src"': 'recursive-delete',
+    'flock . --command "rm -rf src"': 'recursive-delete',
+    'ionice rm -rf src': 'recursive-delete',
+    'ionice -c2 -n0 rm -rf src': 'recursive-delete',
+    'ionice -c 2 rm -rf src': 'recursive-delete',
+    'ionice -t rm -rf src': 'recursive-delete',
+    'ionice --class 2 --classdata 0 rm -rf src': 'recursive-delete',
+    'chrt -b 0 rm -rf src': 'recursive-delete',
+    'chrt --batch 0 rm -rf src': 'recursive-delete',
+    'chrt -o 0 rm -rf src': 'recursive-delete',
+    'taskset -c 0 rm -rf src': 'recursive-delete',
+    'taskset 0x1 rm -rf src': 'recursive-delete',
+    'prlimit rm -rf src': 'recursive-delete',
+    'prlimit --nofile=1024 rm -rf src': 'recursive-delete',
+    'prlimit -n1024 rm -rf src': 'recursive-delete',
+    'prlimit --core=0 rm -rf src': 'recursive-delete',
+    'setpriv --inh-caps=-all rm -rf src': 'recursive-delete',
+    'setpriv --no-new-privs rm -rf src': 'recursive-delete',
+    'setarch x86_64 rm -rf src': 'recursive-delete',
+    'setarch -R rm -rf src': 'recursive-delete',
+    'setarch linux64 rm -rf src': 'recursive-delete',
+    'linux64 rm -rf src': 'recursive-delete',
+    'linux32 rm -rf src': 'recursive-delete',
+    'unshare --user rm -rf src': 'recursive-delete',
+    'unshare -r rm -rf src': 'recursive-delete',
+    'script -c "rm -rf src"': 'recursive-delete',
+    'script -q -c "rm -rf src" /dev/null': 'recursive-delete',
+    'script -qfc "rm -rf src" /dev/null': 'recursive-delete',
+    'script --command "rm -rf src"': 'recursive-delete',
+    'ionice git checkout .': 'git-checkout-all',
+    'flock . git checkout .': 'git-checkout-all',
+    'script -c "git checkout -- ."': 'git-checkout-all',
+    'ionice cat .env': 'print-env',
+    'sudo ionice rm -rf src': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(
+    rule(bash('unshare --user --wd /work/app rm -rf src', posixRoot, '/tmp/agent')),
+    'recursive-delete',
+  );
+
+  for (const command of [
+    'flock . git status',
+    'ionice rm -rf node_modules',
+    'ionice -p 1',
+    'taskset -p 1',
+    'chrt -p 1',
+    'prlimit -p 1',
+    'setpriv --dump',
+    'linux64 git status',
+    'script -c "git status"',
+    'unshare --user --wd /tmp rm -rf /tmp/scratch',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('PowerShell Remove-Item and Windows paths', () => {
   assert.equal(bash('Remove-Item -Recurse -Force node_modules', winRoot), null);
   assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);

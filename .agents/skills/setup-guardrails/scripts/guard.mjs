@@ -327,8 +327,152 @@ const WRAPPER_ARG_FLAGS = {
   timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
 };
 
+const SETARCH_PERSONALITIES = new Set([
+  'linux32', 'linux64', 'i386', 'i486', 'i586', 'i686', 'athlon', 'x86_64', 'uname26',
+]);
+const SETARCH_WRAPPERS = new Set(['setarch', ...SETARCH_PERSONALITIES]);
+
+const FLOCK_LONG_ARG = new Set(['--timeout', '--conflict-exit-code', '--command']);
+const IONICE_LONG_ARG = new Set(['--class', '--classdata', '--pid', '--pgid', '--uid']);
+const CHRT_LONG_ARG = new Set(['--sched-runtime', '--sched-period', '--sched-deadline', '--pid']);
+const PRLIMIT_LONG_ARG = new Set(['--pid', '--output']);
+const SETPRIV_LONG_ARG = new Set([
+  '--ambient-caps', '--inh-caps', '--bounding-set', '--ruid', '--euid', '--rgid', '--egid',
+  '--reuid', '--regid', '--groups', '--securebits', '--pdeathsig', '--selinux-label',
+  '--apparmor-profile',
+]);
+const UNSHARE_LONG_ARG = new Set([
+  '--map-user', '--map-group', '--map-users', '--map-groups', '--propagation', '--setgroups',
+  '--root', '--wd', '--setuid', '--setgid', '--monotonic',
+]);
+const SCRIPT_LONG_ARG = new Set([
+  '--log-in', '--log-out', '--log-io', '--log-timing', '--timing', '--logging-format',
+  '--command', '--echo', '--output-limit',
+]);
+
+function optionName(token) {
+  const eq = token.indexOf('=');
+  return eq === -1 ? token : token.slice(0, eq);
+}
+
+function takeOptionValue(tokens, index, token) {
+  const eq = token.indexOf('=');
+  if (eq !== -1) return { value: token.slice(eq + 1), next: index };
+  if (index < tokens.length) return { value: tokens[index], next: index + 1 };
+  return { value: undefined, next: index };
+}
+
+// util-linux wrappers exec a trailing command. Skip their flags so the inner
+// argv is what deletion, git, and secret checks see. `-c`/`--command` payloads
+// are shell strings and are returned separately.
+function unwrapUtilLinux(tokens, start, cmd, cwd, nested) {
+  let i = start + 1;
+  let commandString = null;
+  let pidMode = false;
+  let dumpOnly = false;
+
+  const skipFlags = (longArg, shortArg, onFlag) => {
+    while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+      const opt = tokens[i];
+      i += 1;
+      if (opt === '--') break;
+      if (opt.startsWith('--')) {
+        const name = optionName(opt);
+        if (longArg.has(name)) {
+          const taken = takeOptionValue(tokens, i, opt);
+          i = taken.next;
+          onFlag?.(name, taken.value);
+        }
+        continue;
+      }
+      for (let j = 1; j < opt.length; j += 1) {
+        const ch = opt[j];
+        if (!shortArg.includes(ch)) continue;
+        let value;
+        if (j + 1 < opt.length) {
+          value = opt.slice(j + 1).replace(/^=/, '');
+          j = opt.length;
+        } else if (i < tokens.length) {
+          value = tokens[i];
+          i += 1;
+        }
+        onFlag?.(`-${ch}`, value);
+        break;
+      }
+    }
+  };
+
+  if (cmd === 'flock') {
+    skipFlags(FLOCK_LONG_ARG, 'wEc', (name, value) => {
+      if (name === '--command' || name === '-c') commandString = value;
+    });
+    if (i < tokens.length) i += 1; // lock file or fd
+    if (!commandString && i < tokens.length && (tokens[i] === '-c' || tokens[i] === '--command')) {
+      commandString = tokens[i + 1];
+      i += 2;
+    }
+  } else if (cmd === 'ionice') {
+    skipFlags(IONICE_LONG_ARG, 'cnpPu', (name) => {
+      if (name === '--pid' || name === '--pgid' || name === '--uid' || name === '-p' || name === '-P' || name === '-u') {
+        pidMode = true;
+      }
+    });
+  } else if (cmd === 'chrt') {
+    skipFlags(CHRT_LONG_ARG, 'TPD', (name) => {
+      if (name === '--pid' || name === '-p') pidMode = true;
+    });
+    if (!pidMode && i < tokens.length) i += 1; // priority
+  } else if (cmd === 'taskset') {
+    skipFlags(new Set(), 'p', (name) => {
+      if (name === '-p') pidMode = true;
+    });
+    if (!pidMode && i < tokens.length) i += 1; // mask or cpu-list
+  } else if (cmd === 'prlimit') {
+    skipFlags(PRLIMIT_LONG_ARG, 'po', (name) => {
+      if (name === '--pid' || name === '-p') pidMode = true;
+    });
+    // Resource limits are attached (`--nofile=1024`, `-n1024`); a separate
+    // token is the command, not the limit.
+    while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+      const opt = tokens[i];
+      if (opt === '--') {
+        i += 1;
+        break;
+      }
+      if (opt.startsWith('--') && PRLIMIT_LONG_ARG.has(optionName(opt))) break;
+      i += 1;
+    }
+  } else if (cmd === 'setpriv') {
+    skipFlags(SETPRIV_LONG_ARG, 'd', (name) => {
+      if (name === '-d' || name === '--dump') dumpOnly = true;
+    });
+    if (tokens.slice(start + 1, i).some((t) => t === '--dump' || t === '-d')) dumpOnly = true;
+  } else if (SETARCH_WRAPPERS.has(cmd)) {
+    skipFlags(new Set(), '', null);
+    if (cmd === 'setarch' && i < tokens.length && SETARCH_PERSONALITIES.has(tokens[i])) i += 1;
+    skipFlags(new Set(), '', null);
+  } else if (cmd === 'unshare') {
+    skipFlags(UNSHARE_LONG_ARG, 'RwSG', (name, value) => {
+      if ((name === '--wd' || name === '-w' || name === '--root' || name === '-R') && value) {
+        cwd = advanceCwd(cwd, value);
+      }
+    });
+  } else if (cmd === 'script') {
+    skipFlags(SCRIPT_LONG_ARG, 'IOTBtcE', (name, value) => {
+      if (name === '--command' || name === '-c') commandString = value;
+    });
+  } else {
+    return null;
+  }
+
+  if (commandString) nested.push({ command: commandString, cwd });
+  if (pidMode || dumpOnly || commandString) return { next: tokens.length, cwd };
+  return { next: i, cwd };
+}
+
 // Strips leading ENV=val assignments and command wrappers (sudo, env, nohup,
-// command, nice, time, exec, stdbuf, setsid, timeout) so downstream checks see
+// command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
+// taskset, prlimit, setpriv, setarch, unshare, script) so downstream checks see
 // the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd) {
   let cwd = startCwd;
@@ -418,6 +562,12 @@ function unwrapCommand(tokens, startCwd) {
         if (takesArg.has(opt)) i += 1;
       }
       if (cmd === 'timeout' && i < tokens.length) i += 1;
+      continue;
+    }
+    const util = unwrapUtilLinux(tokens, i, cmd, cwd, nested);
+    if (util) {
+      i = util.next;
+      cwd = util.cwd;
       continue;
     }
     break;
