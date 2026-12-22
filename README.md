@@ -111,7 +111,8 @@ Checked 2026-12-22. These stay here because skills are vendor-neutral.
 
 **Gemini and Antigravity** ([prompting](https://aistudio.google.com/docs/prompting-strategies), [thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking/prompting-guide), [skills](https://antigravity.google/docs/skills))
 - Put long context first and the question last, and name the specific verification steps you want.
-- For unpaid-tier and Google One users, Antigravity CLI [replaced Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) on 2026-06-18. Gemini 4 Neon needs Antigravity.
+- For Google AI Pro, Ultra and free individual users, Antigravity CLI [replaced Gemini CLI](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) on 2026-06-18.
+- Gemini 4 Neon is [available](https://aistudio.google.com/docs/whats-new-gemini-4-neon) through the paid Gemini API and, with a Google AI Pro or Ultra plan, Google AI Studio. Among the CLIs, Google [recommends Antigravity](https://geminicli.com/docs/cli/gemini-md/) for it because Gemini CLI is not optimized for it.
 
 ## Credits
 
