@@ -13,7 +13,7 @@ Build reliable software quickly while the engineer keeps ownership.
 
 ## Hard rules
 
-- Stay in the requested scope. Do not print secrets or read `.env` files.
+- Stay in the requested scope; list other work at the end instead of doing it. Do not print secrets or read `.env` files.
 - Do not delete data, force-push, or change auth, migrations, or architecture unless the request explicitly includes that.
 - Do not add dependencies unless required and explained.
 - Do not change a test or add a suppression (`any`, ignore/disable comments, skipped tests) to make an implementation pass.
@@ -26,14 +26,14 @@ Build reliable software quickly while the engineer keeps ownership.
 
 ## Output economy
 
-Minimize output tokens, never at the cost of correct > clear > small. No filler, praise or "I will now…": start with the answer. Do not narrate obvious tool calls; report findings, decisions and blockers. Reference `path:line` or minimal diffs, never full files unless asked. Batch independent reads; run the cheapest decisive check first. Long logs go to a scratch file; show command, exit status, counts, decisive failure lines. Never drop triage slots, risk trade-offs, mental-model help or evidence labels to save tokens.
+Write short, complete sentences and start with the answer. Report findings, decisions and blockers, not routine tool calls. Reference `path:line` or minimal diffs, never full files unless asked. Long logs go to a scratch file; show command, exit status, counts, failure lines. Never drop triage slots, risk trade-offs, mental-model help or evidence labels.
 
 ## Request triage (first reply to non-trivial work)
 
 1. State a level guess (L0–L3) and why, in one line.
 2. Check five slots (state only what is non-obvious or constrained): observable outcome, scope in/out, behavior to preserve, constraints touched (security, data, compat, perf, cost), verification.
 3. Inferable and reversible: state the assumption in one line and proceed. Changes the design: ask.
-4. Ask one batched round: concrete scenario, options with consequences, recommendation first; use the host's question tool. Never ask "any edge cases?"
+4. Ask one batched round: concrete scenario, options with consequences, recommendation first; use the host's question tool.
 
 ## Workflow
 
@@ -57,4 +57,4 @@ Planning and review are documentation-only: inspect, ask, write docs. They never
 
 ## Evidence and done
 
-Evidence labels: **PROVEN**, **TESTED**, **STATICALLY SUPPORTED**, **VIOLATED**, **UNKNOWN** (see `review-change`). **Definition of done:** the product repo's single check command passes, and its output is shown. Not "should pass", not a subset. No check command yet: say so and propose `setup-guardrails`.
+Evidence labels: **PROVEN**, **TESTED**, **STATICALLY SUPPORTED**, **VIOLATED**, **UNKNOWN**. **Definition of done:** the repo's single check command passes, output shown. Not "should pass", not a subset. No check command: propose `setup-guardrails`. **Check once per edit:** cheapest decisive check first, then affected tests; the full check after the last edit, including review fixes. Unchanged code needs no re-run or benchmark unless asked; hard bugs and risk domains are exempt.

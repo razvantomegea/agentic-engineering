@@ -85,13 +85,33 @@ Canonical source: `.agents/skills/`.
 
 ## Optional: model choice
 
-Not policy; pick what your hosts offer. Raise effort before switching models.
+Not policy; pick what your hosts offer. Use lower effort for mechanical edits, higher for trade-offs and hard regressions. Raise effort before switching models, and retest your settings after a model change: levels don't map across models.
 
-| Phase | Claude | Other hosts |
-|-------|--------|-------------|
-| Explore, plan, review | Opus 5.5 `high`/`xhigh`; Fable 5.2 for the hardest L3 | Codex for independent review |
-| Implement, debug | Sonnet 5.5 `medium`; Haiku 5.5 `low`/`medium` for single-file context | Cursor |
-| Handoff | Opus 5.5 `high` | — |
+| Phase | Claude | Codex | Gemini |
+|-------|--------|-------|--------|
+| Explore, plan, review | Opus 5.6 `medium`, higher for hard trade-offs; Fable 5.2 to lead large agent teams | GPT-6.3 Astra, `low` for a first pass; useful as an independent reviewer | Gemini 4 Neon `high`; `xhigh` only when `high` falls short |
+| Implement, debug | Opus 5.6 `medium`; `low` when you can check the result quickly | GPT-6.2 Sol at the client's default effort | Gemini 4 Neon `high`, lower for everyday edits |
+| Handoff | Opus 5.6 `medium` | GPT-6.2 Sol | Gemini 4 Neon `high` |
+
+Sources: [Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/), [Codex models](https://learn.chatgpt.com/codex/models), [Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon). The phase mapping is this repo's judgement.
+
+## Optional: host tips
+
+Checked 2026-12-22. These stay here because skills are vendor-neutral.
+
+**Any host:** state the goal, context, constraints and "done when", and leave the method open. Give the agent a way to check its own result.
+
+**Claude Code** ([Opus 5.6 guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/))
+- Say up front when a quick first pass is enough; Opus 5.6 runs more checks by default.
+- Run `/doctor prompt-audit` to find old writing rules that make replies hard to read.
+
+**Codex** ([best practices](https://learn.chatgpt.com/guides/best-practices), [skills](https://learn.chatgpt.com/docs/build-skills), [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md))
+- Since CLI 0.176.0 the initial skill list omits descriptions, so skills may not trigger on their own. Name the skill (`$plan-change`), or set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` and restart.
+- Combined `AGENTS.md` content is cut off at 32 KiB by default (`project_doc_max_bytes`).
+
+**Gemini and Antigravity** ([prompting](https://aistudio.google.com/docs/prompting-strategies), [thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking/prompting-guide), [skills](https://antigravity.google/docs/skills))
+- Put long context first and the question last, and name the specific verification steps you want.
+- For unpaid-tier and Google One users, Antigravity CLI [replaced Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) on 2026-06-18. Gemini 4 Neon needs Antigravity.
 
 ## Credits
 
