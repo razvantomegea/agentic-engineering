@@ -655,6 +655,30 @@ function gitSubmoduleDiscards(git) {
   return (action === 'update' || action === 'deinit') && force;
 }
 
+// `git worktree remove -f` deletes a dirty linked worktree. Without `-f`, git
+// refuses. `--force` prefixes match; a later `--no-force` prefix clears force.
+function gitWorktreeRemoveForce(git) {
+  if (!git || git.args[0].toLowerCase() !== 'worktree') return false;
+  let action = '';
+  let force = false;
+  for (let i = 1; i < git.args.length; i += 1) {
+    const arg = git.args[i];
+    if (arg === '--') break;
+    if (!arg.startsWith('-')) {
+      if (!action) action = arg.toLowerCase();
+      continue;
+    }
+    if (arg.startsWith('--')) {
+      const name = arg.toLowerCase().split('=')[0];
+      if (name.length >= 6 && '--no-force'.startsWith(name)) force = false;
+      else if (name.length >= 3 && '--force'.startsWith(name)) force = true;
+      continue;
+    }
+    if (arg.includes('f')) force = true;
+  }
+  return action === 'remove' && force;
+}
+
 // `git submodule foreach` runs an arbitrary shell command at the root of each
 // submodule worktree; extract that command so checkShell inspects it directly.
 function gitSubmoduleForeach(git, root) {
@@ -864,6 +888,9 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     }
     if (gitSubmoduleDiscards(git)) {
       return { rule: 'git-submodule-force', message: 'git submodule update/deinit -f discards uncommitted submodule work' };
+    }
+    if (gitWorktreeRemoveForce(git)) {
+      return { rule: 'git-worktree-force', message: 'git worktree remove -f deletes uncommitted worktree files' };
     }
     const inner = shellWrapperPayload(tokens, segCwd) ?? gitSubmoduleForeach(git, ctx.root);
     if (inner) {

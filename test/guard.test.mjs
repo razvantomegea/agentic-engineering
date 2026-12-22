@@ -270,6 +270,36 @@ test('a project inside the OS temp dir is not disposable', () => {
   assert.equal(bash(`rm -rf ${path.join(os.tmpdir(), 'scratch')}`, root), null);
 });
 
+test('git worktree remove -f discards uncommitted worktree files', () => {
+  for (const command of [
+    'git worktree remove -f ../wt',
+    'git worktree remove -f -f ../wt',
+    'git worktree remove --f ../wt',
+    'git worktree remove --fo ../wt',
+    'git worktree remove --for ../wt',
+    'git worktree remove --forc ../wt',
+    'git worktree remove ../wt -f',
+    'git worktree remove --no-force -f ../wt',
+    'git -C . worktree remove -f ../wt',
+    'sudo git worktree remove -f ../wt',
+  ]) {
+    assert.equal(rule(bash(command)), 'git-worktree-force', command);
+  }
+  assert.equal(rule(bash('git worktree remove --force ../wt')), 'force');
+  for (const command of [
+    'git worktree remove ../wt',
+    'git worktree remove --no-force ../wt',
+    'git worktree remove -f --no-force ../wt',
+    'git worktree remove --forc --no-forc ../wt',
+    'git worktree list',
+    'git worktree add ../wt',
+    'git worktree lock ../wt',
+    'git commit -m "git worktree remove -f ../wt"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('git submodule -f discards uncommitted submodule work', () => {
   for (const command of [
     'git submodule update -f',
