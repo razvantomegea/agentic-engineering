@@ -384,6 +384,49 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
   }
 });
 
+test('unquoted backslash escapes are the command bash runs', () => {
+  const blocked = {
+    'gi\\t checkout .': 'git-checkout-all',
+    'git chec\\kout .': 'git-checkout-all',
+    'git \\-C . chec\\kout .': 'git-checkout-all',
+    'git -C . chec\\kout .': 'git-checkout-all',
+    'git checkout --for\\ce HEAD': 'force',
+    'git clean \\-fd': 'git-clean-force',
+    'git reset --har\\d': 'git-reset-hard',
+    'git switch --discard-change\\s main': 'git-switch-discard',
+    'git branch -\\D feature': 'git-branch-delete',
+    'git submodule u\\pdate -f': 'git-submodule-force',
+    'git submodule for\\each "rm -rf src"': 'recursive-delete',
+    'r\\m -rf src': 'recursive-delete',
+    '/bin/r\\m -rf src': 'recursive-delete',
+    'sudo r\\m -rf src': 'recursive-delete',
+    'command r\\m -rf src': 'recursive-delete',
+    'bas\\h -c "rm -rf src"': 'recursive-delete',
+    'bash \\-c "r\\m -rf src"': 'recursive-delete',
+    'sudo bash \\-c "r\\m -rf src"': 'recursive-delete',
+    'gi\\t push origin main': 'git-push',
+    'np\\m publish': 'publish',
+    'c\\at .env': 'print-env',
+    'c\\at .en\\v': 'print-env',
+    'he\\ad -n 5 server.pem': 'print-env',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'rm -rf dist\\sub',
+    'rm -rf packages\\web\\.next',
+    'r\\m -rf node_modules',
+    'r\\m -rf dist\\sub',
+    'git -C dist\\sub status',
+    'git\\ checkout .',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+  assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);
+  assert.equal(rule(bash('Remove-Item -Path C:\\work\\app\\src -Recurse -Force', winRoot)), 'recursive-delete');
+});
+
 test('PowerShell Remove-Item and Windows paths', () => {
   assert.equal(bash('Remove-Item -Recurse -Force node_modules', winRoot), null);
   assert.equal(bash('Remove-Item -Path C:\\work\\app\\dist -Recurse -Force', winRoot), null);

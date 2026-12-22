@@ -821,6 +821,82 @@ function shellExpansions(command) {
   return found;
 }
 
+// An unquoted backslash is removed and the next character stays (`gi\t` is `git`,
+// `\-fd` is `-fd`). Drive paths, UNC paths, and `.\` / `..\` keep their
+// backslashes so Windows path checks still see separators.
+function looksLikeWindowsPath(token) {
+  return /^[A-Za-z]:\\/.test(token) || token.startsWith('\\\\') || /^\.{1,2}\\/.test(token);
+}
+
+function decodeBashEscapes(token) {
+  if (!token || !token.includes('\\') || looksLikeWindowsPath(token)) return token;
+  let decoded = '';
+  for (let i = 0; i < token.length; i += 1) {
+    if (token[i] === '\\' && i + 1 < token.length) decoded += token[++i];
+    else decoded += token[i];
+  }
+  return decoded;
+}
+
+const SUBMODULE_ACTIONS = new Set(['update', 'deinit', 'foreach']);
+
+// Decode command words and flags Bash would execute. Leave path operands alone
+// (`dist\sub`, `C:\work\app\dist`) so a Windows delete of a build directory
+// still resolves. Shell `-c` text is a nested command, decoded on the recursive check.
+function decodeShellWords(tokens) {
+  if (!tokens.length) return tokens;
+  const out = tokens.slice();
+  out[0] = decodeBashEscapes(out[0]);
+  const cmd = executableName(out[0]);
+  const shell = POSIX_SHELLS.has(cmd) || ['pwsh', 'powershell', 'cmd', 'eval'].includes(cmd);
+  let i = 1;
+  if (cmd === 'git') {
+    let seenSub = false;
+    let sub = '';
+    let actionChecked = false;
+    while (i < out.length) {
+      const raw = out[i];
+      const decoded = decodeBashEscapes(raw);
+      if (!seenSub && (decoded.startsWith('-') || decoded === '--')) {
+        out[i] = decoded;
+        i += 1;
+        const name = decoded.split('=')[0];
+        if (decoded !== '--' && GIT_TAKES_ARG.has(name) && !decoded.includes('=')) i += 1;
+        continue;
+      }
+      if (!seenSub) {
+        out[i] = decoded;
+        sub = decoded.toLowerCase();
+        seenSub = true;
+        i += 1;
+        continue;
+      }
+      if (decoded.startsWith('-') || raw.startsWith('\\') || /^[\\.*?/]+$/.test(raw)) {
+        out[i] = decoded;
+        i += 1;
+        continue;
+      }
+      if (!actionChecked && sub === 'submodule') {
+        actionChecked = true;
+        if (SUBMODULE_ACTIONS.has(decoded.toLowerCase())) out[i] = decoded;
+      }
+      i += 1;
+    }
+    return out;
+  }
+  while (i < out.length) {
+    const raw = out[i];
+    const decoded = decodeBashEscapes(raw);
+    if (shell && decoded !== '--' && !decoded.startsWith('-') && !raw.startsWith('\\')) break;
+    if (decoded.startsWith('-') || raw.startsWith('-') || raw.startsWith('\\') || (!shell && /^[\\.*?/]+$/.test(raw))) {
+      out[i] = decoded;
+    }
+    i += 1;
+    if (decoded === '--' && shell) break;
+  }
+  return out;
+}
+
 function checkShellVariant(text, ctx, unjoined, depth) {
   if (depth > MAX_SHELL_DEPTH) {
     return { rule: 'guard-error', message: 'Nested shell command depth exceeded' };
@@ -838,15 +914,29 @@ function checkShellVariant(text, ctx, unjoined, depth) {
     if (hit) return hit;
   }
   for (const seg of segments(text)) {
-    const { tokens, cwd: segCwd, nested } = unwrapCommand(seg.tokens, ctx.cwd);
+    const unwrapped = unwrapCommand(seg.tokens, ctx.cwd);
+    const { cwd: segCwd, nested } = unwrapped;
     for (const inner of nested) {
       const hit = checkShell(inner.command, { ...ctx, cwd: inner.cwd }, depth + 1);
       if (hit) return hit;
     }
-    if (!tokens.length) continue;
+    if (!unwrapped.tokens.length) continue;
+    const tokens = decodeShellWords(unwrapped.tokens);
+    if (tokens.some((token, index) => token !== unwrapped.tokens[index])) {
+      const line = joinCommandTokens(tokens);
+      for (const rule of config.shell) {
+        if (new RegExp(rule.pattern).test(line)) return { rule: rule.id, message: rule.message };
+      }
+      const decodedFlat = line.replace(/\s+/g, ' ');
+      for (const m of config.migrationCommands) {
+        if (decodedFlat.includes(m)) {
+          return { rule: 'migration', message: `Applying migrations (\`${m}\`) is a human action` };
+        }
+      }
+    }
     const cmd = executableName(tokens[0]);
     if (['cat', 'type', 'less', 'more', 'head', 'tail', 'get-content', 'gc', 'bat'].includes(cmd)) {
-      if (tokens.slice(1).some((t) => isSecretFile(t, config))) {
+      if (tokens.slice(1).some((t) => isSecretFile(t, config) || isSecretFile(decodeBashEscapes(t), config))) {
         return { rule: 'print-env', message: 'Printing env or key files exposes secrets' };
       }
     }
