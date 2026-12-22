@@ -230,7 +230,14 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('rm -rf ~/projects')), 'recursive-delete');
   assert.equal(rule(bash('rm -rf $HOME')), 'recursive-delete');
   assert.equal(rule(bash('cd /tmp && rm -fr /work/app/src')), 'recursive-delete');
-  assert.equal(bash('rm -r src/file.txt'), null, 'not forced');
+  assert.equal(bash('rm -r src/file.txt'), null, 'not forced, and not a directory');
+  assert.equal(rule(bash('rm --recursive --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --r --f src')), 'recursive-delete');
+  assert.equal(rule(bash('rm -r --forc src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --recur -f src')), 'recursive-delete');
+  assert.equal(rule(bash('rm --fo --recursive src')), 'recursive-delete');
+  assert.equal(bash('rm --r --f node_modules'), null);
+  assert.equal(bash('rm --recursive --forc dist/*'), null);
   assert.equal(rule(bash('git rm -rf .')), 'recursive-delete');
   assert.equal(rule(bash('git rm -fr src')), 'recursive-delete');
   assert.equal(rule(bash('git rm -r -f src')), 'recursive-delete');
@@ -249,6 +256,15 @@ test('recursive force delete is limited to build and temp dirs', () => {
   assert.equal(rule(bash('git rm -n --forc --no-dry-run -r src')), 'recursive-delete');
   assert.equal(bash('git rm --forc -r node_modules'), null);
   assert.equal(bash('git rm --forc -n -r src'), null, 'dry-run removes nothing');
+  assert.equal(rule(bash('git rm -n --no-d -rf .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -n --no-dry -rf .')), 'recursive-delete');
+  assert.equal(rule(bash('git rm -n --no-dry-r -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('git rm --dry-run --no-d -rf .')), 'recursive-delete');
+  assert.equal(bash('git rm --d -rf src'), null, '--d is --dry-run');
+  assert.equal(bash('git rm -n --no-d --dry-run -rf .'), null, 'a later --dry-run wins');
+  assert.equal(bash('git rm --no-dry-run -n -rf src'), null, 'a later -n wins');
+  assert.equal(bash('git rm -n --no-quiet -rf src'), null, '--no-quiet does not cancel the dry run');
+  assert.equal(bash('git rm -n --no-d -rf node_modules'), null);
   assert.equal(bash('git rm --forc src/a.ts'), null, 'one file, same as git rm -f');
   assert.equal(bash('git rm -rf node_modules'), null);
   assert.equal(bash('git rm -rf dist/*'), null);
@@ -525,6 +541,485 @@ test('new suppressions without a reason are blocked', () => {
     assert.equal(edit(line), null, line);
   }
   assert.equal(edit('// @ts-ignore\nconst a = 2;', '// @ts-ignore\nconst a = 1;'), null, 'existing suppression is not new');
+});
+
+test('non-interactive rm -r deletes a real source directory without --force', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-rm-'));
+  try {
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'unstaged');
+    fs.writeFileSync(path.join(root, 'file.txt'), 'one');
+    fs.mkdirSync(path.join(root, 'node_modules'));
+    for (const command of ['rm -r src', 'rm -R src', 'rm --recursive src', 'rm --r src', 'rm --recursive --verbose src', 'sudo rm -r src']) {
+      assert.equal(rule(bash(command, root)), 'recursive-delete', command);
+    }
+    assert.equal(bash('rm -r file.txt', root), null);
+    assert.equal(bash('rm -r node_modules', root), null);
+    assert.equal(bash('rm --recursive node_modules', root), null);
+    assert.equal(bash('rm --r node_modules', root), null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('parent paths, pathspec files, and one-shot aliases cannot discard the work tree', () => {
+  const blocked = {
+    'git -C src checkout ..': 'git-checkout-all',
+    'git -C src restore ..': 'git-restore-all',
+    'git -C src checkout -- ..': 'git-checkout-all',
+    'git -C src restore ".."': 'git-restore-all',
+    'git -C sub/nested restore ../..': 'git-restore-all',
+    'git -C sub/nested checkout -- ../..': 'git-checkout-all',
+    'cd src && git restore ..': 'git-restore-all',
+    'cd src && git checkout ..': 'git-checkout-all',
+    'cd sub/nested && git checkout -- ../..': 'git-checkout-all',
+    'builtin cd src && git restore ..': 'git-restore-all',
+    'pushd src && git checkout ..': 'git-checkout-all',
+    'Set-Location src; git restore ..': 'git-restore-all',
+    'printf . | git checkout --pathspec-from-file=-': 'git-checkout-all',
+    'git restore --pathspec-from-file=-': 'git-restore-all',
+    'git checkout --pathspec-from-file=list.txt': 'git-checkout-all',
+    'git checkout --pathspec-from-fil=list.txt': 'git-checkout-all',
+    'git restore --pathspec-from=list.txt': 'git-restore-all',
+    'git -c alias.x="checkout ." x': 'git-checkout-all',
+    'git -c alias.x="restore ." x': 'git-restore-all',
+    'git -c alias.x="reset --hard" x': 'git-reset-hard',
+    'git -c alias.x="clean -fd" x': 'git-clean-force',
+    'git -c alias.x="!rm -rf src" x': 'recursive-delete',
+    'git -c alias.x="!git checkout ." x': 'git-checkout-all',
+    'git -c alias.boom="!rm -rf" boom src': 'recursive-delete',
+    'git -c alias.a=b -c alias.b="checkout ." a': 'git-checkout-all',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'git checkout ..',
+    'git -C src checkout ../..',
+    'git -C sub/nested restore ..',
+    'cd src && git restore ./a.ts',
+    'cd sub/nested && git restore ..',
+    'cd src && rm -rf ../node_modules',
+    'git checkout --pathspec-from-file=list.txt --no-pathspec-from-file -- src/a.ts',
+    'git -c alias.st=status st',
+    'git -c alias.co=checkout co -- src/a.ts',
+    'git -c color.ui=false status',
+    'git -c alias.checkout="status" checkout -- src/a.ts',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('shell syntax cannot hide a command that deletes or discards work', () => {
+  const blocked = {
+    '(rm -rf src)': 'recursive-delete',
+    '{ rm -rf src; }': 'recursive-delete',
+    '! rm -rf src': 'recursive-delete',
+    'if true; then rm -rf src; fi': 'recursive-delete',
+    'while true; do rm -rf src; break; done': 'recursive-delete',
+    'for f in src; do rm -rf src; done': 'recursive-delete',
+    'until false; do rm -rf src; break; done': 'recursive-delete',
+    '</dev/null rm -rf src': 'recursive-delete',
+    '< /dev/null rm -rf src': 'recursive-delete',
+    '2>/dev/null rm -rf src': 'recursive-delete',
+    'rm</dev/null -rf src': 'recursive-delete',
+    'rm -rf</dev/null src': 'recursive-delete',
+    '&>/dev/null rm -rf src': 'recursive-delete',
+    'coproc rm -rf src': 'recursive-delete',
+    'coproc FOO { rm -rf src; }': 'recursive-delete',
+    'f() { rm -rf src; }; f': 'recursive-delete',
+    'function f { rm -rf src; }; f': 'recursive-delete',
+    '{rm,-rf,src}': 'recursive-delete',
+    '2>&1 rm -rf src': 'recursive-delete',
+    '< /dev/null git checkout --forc HEAD': 'git-checkout-all',
+    '(git checkout --forc HEAD)': 'git-checkout-all',
+    '! git checkout --forc HEAD': 'git-checkout-all',
+    'if true; then git clean --forc; fi': 'git-clean-force',
+    '{ git checkout --forc HEAD; }': 'git-checkout-all',
+    'FOO=1 < /dev/null rm -rf src': 'recursive-delete',
+    '< /dev/null FOO=1 rm -rf src': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    '(rm -rf node_modules)',
+    '{ rm -rf node_modules; }',
+    '! rm -rf dist',
+    'if true; then rm -rf dist; fi',
+    '</dev/null rm -rf node_modules',
+    '< /dev/null echo hello',
+    'if true; then echo ok; fi',
+    '{ echo ok; }',
+    '{rm,-rf,node_modules}',
+    "echo '{rm,-rf,src}'",
+    'rm -rf node_modules 2>/dev/null',
+    'rm</dev/null -rf node_modules',
+    'rm -rf {node_modules,dist}',
+    'echo {a,b}',
+    'echo hello > /tmp/out',
+    'git commit -m "(rm -rf src)"',
+    'git commit -m "{ rm -rf src; }"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('trap actions and shell here-strings are checked as commands', () => {
+  const blocked = {
+    "trap 'rm -rf src' EXIT": 'recursive-delete',
+    'trap "rm -rf src" EXIT': 'recursive-delete',
+    "trap -- 'rm -rf src' EXIT": 'recursive-delete',
+    "trap 'rm -rf src' 0": 'recursive-delete',
+    "trap 'rm -rf src' DEBUG": 'recursive-delete',
+    "trap 'git checkout .' EXIT": 'git-checkout-all',
+    "trap 'git reset --hard' ERR": 'git-reset-hard',
+    "builtin trap 'rm -rf src' EXIT": 'recursive-delete',
+    "builtin -- trap 'rm -rf src' EXIT": 'recursive-delete',
+    "command trap 'rm -rf src' EXIT": 'recursive-delete',
+    "sudo trap 'rm -rf src' EXIT": 'recursive-delete',
+    "bash <<< 'rm -rf src'": 'recursive-delete',
+    "bash<<<'rm -rf src'": 'recursive-delete',
+    "bash -- <<< 'rm -rf src'": 'recursive-delete',
+    "bash - <<< 'rm -rf src'": 'recursive-delete',
+    "bash -s <<< 'rm -rf src'": 'recursive-delete',
+    "bash -s /etc/hostname <<< 'rm -rf src'": 'recursive-delete',
+    "sh <<< 'rm -rf src'": 'recursive-delete',
+    "dash <<< 'git clean -fd'": 'git-clean-force',
+    "bash <<< 'true' <<< 'rm -rf src'": 'recursive-delete',
+    "bash <<< 'true' -c 'rm -rf src'": 'recursive-delete',
+    "sudo bash <<< 'rm -rf src'": 'recursive-delete',
+    "env bash <<< 'rm -rf src'": 'recursive-delete',
+    "echo \"$(bash <<< 'rm -rf src')\"": 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'trap -l',
+    'trap -p',
+    'trap -p EXIT',
+    'trap EXIT',
+    'trap - EXIT',
+    "trap '' EXIT",
+    "trap 'echo hi' EXIT",
+    "trap 'rm -rf node_modules' EXIT",
+    'trap -- - EXIT',
+    "bash <<< 'echo hi'",
+    "bash <<< 'npm test'",
+    "bash <<< 'rm -rf node_modules'",
+    "bash <<< 'rm -rf src' <<< 'true'",
+    "bash -c 'echo hi' <<< 'rm -rf src'",
+    "bash <<< 'rm -rf src' -c 'true'",
+    "echo <<< 'rm -rf src'",
+    "cat <<< 'rm -rf src'",
+    "bash ./run.sh <<< 'rm -rf src'",
+    "bash <<< 'rm -rf src' ./run.sh",
+    "bash - ./run.sh <<< 'rm -rf src'",
+    'builtin echo hi',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('git checkout-index -af overwrites uncommitted work', () => {
+  const blocked = {
+    'git checkout-index -af': 'git-checkout-all',
+    'git checkout-index -fa': 'git-checkout-all',
+    'git checkout-index -a -f': 'git-checkout-all',
+    'git checkout-index -auf': 'git-checkout-all',
+    'git checkout-index -anf': 'git-checkout-all',
+    'git checkout-index "-af"': 'git-checkout-all',
+    'git checkout-index --all -f': 'git-checkout-all',
+    'git checkout-index --all --forc': 'git-checkout-all',
+    'git checkout-index --all --for': 'git-checkout-all',
+    'git checkout-index --all --fo': 'git-checkout-all',
+    'git checkout-index --all --f': 'git-checkout-all',
+    'git checkout-index --a -f': 'git-checkout-all',
+    'git checkout-index --al --quiet -f': 'git-checkout-all',
+    'git checkout-index -af --prefix=./': 'git-checkout-all',
+    'git checkout-index -af --prefix=src/../': 'git-checkout-all',
+    'git checkout-index -af --prefix=': 'git-checkout-all',
+    'git checkout-index -af --prefix=.': 'git-checkout-all',
+    'git checkout-index --prefix=/tmp/out/ -af --no-prefix': 'git-checkout-all',
+    'git checkout-index --prefix=/work/app/ -af': 'git-checkout-all',
+    'git checkout-index --temp -af --no-temp': 'git-checkout-all',
+    'git checkout-index -f --stdin': 'git-checkout-all',
+    'git ls-files | git checkout-index -f --stdin': 'git-checkout-all',
+    'git ls-files -z | git checkout-index -f -z --stdin': 'git-checkout-all',
+    'printf "src/a.ts\\n" | git checkout-index --stdin --forc': 'git-checkout-all',
+    'cd src && git checkout-index -af': 'git-checkout-all',
+    'git -C src checkout-index -af': 'git-checkout-all',
+    'sudo git checkout-index -af': 'git-checkout-all',
+    'git checkout-index --all --force': 'force',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(rule(bash('git checkout-index -af', winRoot)), 'git-checkout-all');
+
+  for (const command of [
+    'git checkout-index -a',
+    'git checkout-index --all',
+    'git checkout-index -f -- src/a.ts',
+    'git checkout-index -af -- src/a.ts',
+    'git checkout-index -f --stdin -- src/a.ts',
+    'git checkout-index -af --stdin',
+    'git checkout-index --all --s',
+    'git checkout-index -af --prefix',
+    'git checkout-index -a -f --no-force',
+    'git checkout-index -af --no-f',
+    'git checkout-index -af --no-all',
+    'git checkout-index -af --no-a',
+    'git checkout-index --stdin --no-stdin -f',
+    'git checkout-index --temp -af',
+    'git checkout-index --all --temp -f',
+    'git checkout-index -af --prefix=/tmp/out/',
+    'git checkout-index -af --prefix=/tmp/out',
+    'git checkout-index --all --p /tmp/out/ -f',
+    'git ls-files | git checkout-index -f --stdin --prefix=/tmp/out/',
+    'git commit -m "checkout-index -af"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+  assert.equal(bash('git checkout-index -af --prefix=C:/temp/', winRoot), null);
+  assert.equal(rule(bash('git checkout-index -af --prefix=C:/work/app/', winRoot)), 'git-checkout-all');
+});
+
+test('dynamic path lists and xargs cannot discard uncommitted work', () => {
+  const blocked = {
+    'git checkout -- $(git diff --name-only)': 'git-checkout-all',
+    'git restore $(git diff --name-only)': 'git-restore-all',
+    'git checkout HEAD -- $(git ls-files -m)': 'git-checkout-all',
+    'git restore --source=HEAD --worktree -- $(git ls-files)': 'git-restore-all',
+    'git checkout $(echo .)': 'git-checkout-all',
+    'git checkout -- "$(echo .)"': 'git-checkout-all',
+    'git checkout -- `git diff --name-only`': 'git-checkout-all',
+    "bash -c 'git checkout -- $(git diff --name-only)'": 'git-checkout-all',
+    'git diff --name-only | xargs git checkout --': 'git-checkout-all',
+    'git ls-files -m | xargs git restore': 'git-restore-all',
+    "git diff --name-only | xargs -d '\\n' git checkout --": 'git-checkout-all',
+    'echo --hard | xargs git reset': 'git-reset-hard',
+    'echo -fd | xargs git clean': 'git-clean-force',
+    "printf '%s\\n' -f main | xargs git switch": 'git-switch-discard',
+    "printf '%s\\n' -rf src | xargs rm": 'recursive-delete',
+    'echo src | xargs rm -rf': 'recursive-delete',
+    'xargs rm -rf src': 'recursive-delete',
+    'echo src | xargs -I {} rm -rf {}': 'recursive-delete',
+    'echo -rf . | xargs git rm': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'git checkout -b release-$(date +%F)',
+    "git checkout -- '$(echo .)'",
+    'git checkout -- src/a.ts',
+    'echo node_modules | xargs rm -rf',
+    'xargs rm -rf node_modules',
+    'echo --soft HEAD | xargs git reset',
+    'echo src/a.ts | xargs git checkout --',
+    'xargs git status',
+    'echo status | xargs git',
+    'xargs echo hello',
+    'git diff --name-only | xargs git add',
+    'echo --hard || xargs git reset',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('shells that execute producer output cannot hide deletes or discards', () => {
+  const blocked = {
+    '$(echo rm -rf src)': 'recursive-delete',
+    '$(echo rm) -rf src': 'recursive-delete',
+    '/usr/bin/$(echo rm) -rf src': 'recursive-delete',
+    'sudo $(echo rm -rf src)': 'recursive-delete',
+    '`echo rm -rf src`': 'recursive-delete',
+    '$(printf "%s" "rm -rf src")': 'recursive-delete',
+    'eval "$(echo rm -rf src)"': 'recursive-delete',
+    'bash -c "$(echo rm -rf src)"': 'recursive-delete',
+    'bash <(echo "rm -rf src")': 'recursive-delete',
+    'sh <(printf "%s\\n" "rm -rf src")': 'recursive-delete',
+    '. <(echo "rm -rf src")': 'recursive-delete',
+    'source <(echo "rm -rf src")': 'recursive-delete',
+    'echo "rm -rf src" | bash': 'recursive-delete',
+    'printf "%s\\n" "rm -rf src" | sh': 'recursive-delete',
+    'echo "rm -rf src" | bash -s': 'recursive-delete',
+    'echo "rm -rf src" | sudo -n bash': 'recursive-delete',
+    'echo "git checkout -- ." | bash': 'git-checkout-all',
+    '$(echo git checkout -- .)': 'git-checkout-all',
+    'bash <(echo "git checkout -- .")': 'git-checkout-all',
+    '$(which rm) -rf src': 'shell-output',
+    'cat script.sh | bash': 'shell-output',
+    'bash <(cat script.sh)': 'shell-output',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'echo $(date)',
+    'echo $(echo rm -rf src)',
+    'git checkout -b release-$(date +%F)',
+    '$(echo git status)',
+    '$(echo rm -rf node_modules)',
+    'echo "rm -rf node_modules" | bash',
+    'echo "git status" | bash',
+    'echo "rm -rf src" | bash -c "cat"',
+    'echo "rm -rf src" | bash script.sh',
+    'echo hi || bash',
+    'bash script.sh',
+    'cat README.md',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('shell cd is applied before later relative deletes', () => {
+  assert.equal(rule(bash('cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd ../.. && rm -rf src', posixRoot, '/work/app/node_modules/pkg')), 'recursive-delete');
+  assert.equal(rule(bash('cd /work/app && rm -rf src', posixRoot, '/tmp/agent')), 'recursive-delete');
+  assert.equal(rule(bash('cd /work/app && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('false || cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd dist || rm -rf src')), 'recursive-delete');
+  assert.equal(bash('cd dist || rm -rf src', posixRoot, '/work/app/dist'), null);
+  assert.equal(rule(bash('builtin cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('command cd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('cd -- .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('pushd .. && rm -rf src', posixRoot, '/work/app/dist')), 'recursive-delete');
+  assert.equal(rule(bash('Set-Location ..; Remove-Item -Recurse -Force src', winRoot, 'C:\\work\\app\\dist')), 'recursive-delete');
+  assert.equal(bash('cd /tmp && rm -rf scratch'), null);
+  assert.equal(bash('cd dist && rm -rf ../node_modules'), null);
+  assert.equal(bash('cd dist && rm -rf src', posixRoot, '/work/app/dist'), null);
+  assert.equal(rule(bash('cd $DIR && rm -rf src')), 'recursive-delete');
+  assert.equal(rule(bash('cd && rm -rf src')), 'recursive-delete');
+});
+
+test('util-linux wrappers cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    'flock . rm -rf src': 'recursive-delete',
+    'flock -x . rm -rf src': 'recursive-delete',
+    'flock -w 1 . rm -rf src': 'recursive-delete',
+    'flock . -c "rm -rf src"': 'recursive-delete',
+    'flock -x . -c "rm -rf src"': 'recursive-delete',
+    'flock . --command "rm -rf src"': 'recursive-delete',
+    'ionice rm -rf src': 'recursive-delete',
+    'ionice -c2 -n0 rm -rf src': 'recursive-delete',
+    'ionice -c 2 rm -rf src': 'recursive-delete',
+    'ionice -t rm -rf src': 'recursive-delete',
+    'ionice --class 2 --classdata 0 rm -rf src': 'recursive-delete',
+    'chrt -b 0 rm -rf src': 'recursive-delete',
+    'chrt --batch 0 rm -rf src': 'recursive-delete',
+    'chrt -o 0 rm -rf src': 'recursive-delete',
+    'taskset -c 0 rm -rf src': 'recursive-delete',
+    'taskset 0x1 rm -rf src': 'recursive-delete',
+    'prlimit rm -rf src': 'recursive-delete',
+    'prlimit --nofile=1024 rm -rf src': 'recursive-delete',
+    'prlimit -n1024 rm -rf src': 'recursive-delete',
+    'prlimit --core=0 rm -rf src': 'recursive-delete',
+    'setpriv --inh-caps=-all rm -rf src': 'recursive-delete',
+    'setpriv --no-new-privs rm -rf src': 'recursive-delete',
+    'setarch x86_64 rm -rf src': 'recursive-delete',
+    'setarch -R rm -rf src': 'recursive-delete',
+    'setarch linux64 rm -rf src': 'recursive-delete',
+    'linux64 rm -rf src': 'recursive-delete',
+    'linux32 rm -rf src': 'recursive-delete',
+    'unshare --user rm -rf src': 'recursive-delete',
+    'unshare -r rm -rf src': 'recursive-delete',
+    'script -c "rm -rf src"': 'recursive-delete',
+    'script -q -c "rm -rf src" /dev/null': 'recursive-delete',
+    'script -qfc "rm -rf src" /dev/null': 'recursive-delete',
+    'script --command "rm -rf src"': 'recursive-delete',
+    'ionice git checkout .': 'git-checkout-all',
+    'flock . git checkout .': 'git-checkout-all',
+    'script -c "git checkout -- ."': 'git-checkout-all',
+    'ionice cat .env': 'print-env',
+    'sudo ionice rm -rf src': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(
+    rule(bash('unshare --user --wd /work/app rm -rf src', posixRoot, '/tmp/agent')),
+    'recursive-delete',
+  );
+
+  for (const command of [
+    'flock . git status',
+    'ionice rm -rf node_modules',
+    'ionice -p 1',
+    'taskset -p 1',
+    'chrt -p 1',
+    'prlimit -p 1',
+    'setpriv --dump',
+    'linux64 git status',
+    'script -c "git status"',
+    'unshare --user --wd /tmp rm -rf /tmp/scratch',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('git worktree remove -f discards uncommitted worktree files', () => {
+  for (const command of [
+    'git worktree remove -f ../wt',
+    'git worktree remove -f -f ../wt',
+    'git worktree remove --f ../wt',
+    'git worktree remove --fo ../wt',
+    'git worktree remove --for ../wt',
+    'git worktree remove --forc ../wt',
+    'git worktree remove ../wt -f',
+    'git worktree remove --no-force -f ../wt',
+    'git -C . worktree remove -f ../wt',
+    'sudo git worktree remove -f ../wt',
+  ]) {
+    assert.equal(rule(bash(command)), 'git-worktree-force', command);
+  }
+  assert.equal(rule(bash('git worktree remove --force ../wt')), 'force');
+  for (const command of [
+    'git worktree remove ../wt',
+    'git worktree remove --no-force ../wt',
+    'git worktree remove -f --no-force ../wt',
+    'git worktree remove --forc --no-forc ../wt',
+    'git worktree list',
+    'git worktree add ../wt',
+    'git worktree lock ../wt',
+    'git commit -m "git worktree remove -f ../wt"',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
+test('combined shell checks keep secrets, subshells and written text apart', () => {
+  const blocked = {
+    'cat < .env': 'print-env',
+    'cat <.env.local': 'print-env',
+    '(cd /tmp && ls) && rm -rf scratch': 'recursive-delete',
+    'echo x | cd /tmp && rm -rf scratch': 'recursive-delete',
+    'cd /tmp & rm -rf scratch': 'recursive-delete',
+    'sudo cd /tmp && rm -rf scratch': 'recursive-delete',
+    'cd dist; git restore ..': 'git-restore-all',
+    '(echo "rm -rf src"; echo hi) | bash': 'shell-output',
+    'eval "rm -rf" src': 'recursive-delete',
+    "git ls-files | xargs sh -c 'rm -rf src'": 'recursive-delete',
+    'find . | xargs sudo rm -rf': 'recursive-delete',
+    "bash <<'EOF'\nrm -rf src\nEOF": 'recursive-delete',
+    "cat <<'EOF' | bash\n$(which rm) -rf src\nEOF": 'shell-output',
+    "cat > a.md <<'EOF'\ndon't\nEOF\nrm -rf src": 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    "cat > a.md <<'EOF'\n| `foo` | bar |\n| x | bash |\n`guard.mjs` blocks\nEOF",
+    '(cd /tmp && rm -rf scratch)',
+    'case $(uname) in Linux) echo ok;; esac',
+    'find . \\( -name a -o -name b \\) -print',
+    'VERSION=$(git describe) npm test',
+    'echo $((1 << 3))',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
 });
 
 test('CLI exits 2 with the rule on stderr, 0 when allowed', () => {
