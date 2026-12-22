@@ -38,9 +38,7 @@ Open for the user — `xdg-open <path>` on Linux, `open <path>` on macOS, `start
 
 ### 5. Stop for feedback
 
-Ask whether the picture is right. Do not implement until the human confirms (or gives an existing L2/L3 approval phrase such as `Approved` / `Implement`).
-
-The architecture picture *is* the human feedback checkpoint for large/architectural work.
+Ask whether the picture is right. Confirmation accepts the picture only. Implementation still needs the accepted `plan-change` plan, even when the human answers `Approved` or `Implement`: say so and continue with `plan-change`.
 
 ### 6. After implementation
 
@@ -59,7 +57,7 @@ If what shipped diverged from the picture, update the page and reopen it. Otherw
 ## Limitations
 
 - HTML stays in the OS temp directory; not repo content.
-- Do not implement until the human confirms the picture (or gives L2/L3 approval).
+- A confirmed picture never replaces plan acceptance.
 
 ## Troubleshooting
 

@@ -103,6 +103,7 @@ Checked 2026-12-22. These stay here because skills are vendor-neutral.
 
 **Claude Code** ([Opus 5.6 guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/))
 - Say up front when a quick first pass is enough; Opus 5.6 runs more checks by default.
+- Claude Code can add its own "short plan in a sidebar" instruction to a prompt (seen in 2.1.355), which competes with `plan-change`. The policy overrides its length and process; if a plan still comes back as a summary, type `/plan-change`.
 - Run `/doctor prompt-audit` to find old writing rules that make replies hard to read.
 
 **Codex** ([best practices](https://learn.chatgpt.com/guides/best-practices), [skills](https://learn.chatgpt.com/docs/build-skills), [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md))
