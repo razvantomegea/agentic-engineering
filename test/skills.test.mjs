@@ -11,7 +11,6 @@ const agentsPath = path.join(repoRoot, 'AGENTS.md');
 
 const SKILL_LINE_CAP = 120;
 const SKILL_WORD_CAP = 1200;
-const SKILL_WORD_CAP_OVERRIDES = { 'review-change': 1400 };
 const AGENTS_LINE_CAP = 60;
 const AGENTS_WORD_CAP = 700;
 const readmePath = path.join(repoRoot, 'README.md');
@@ -151,15 +150,14 @@ function extractQuotedArray(src, constName) {
   return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 }
 
-test('every skill directory is listed in CORE_SKILLS or EXTRA_SKILLS', () => {
+test('LOCAL_SKILLS matches the skill directories and shares no name with the other lists', () => {
   const installSrc = fs.readFileSync(installPath, 'utf8');
-  const listed = new Set([
-    ...extractQuotedArray(installSrc, 'CORE_SKILLS'),
-    ...extractQuotedArray(installSrc, 'EXTRA_SKILLS'),
-  ]);
-  for (const name of listSkillDirs()) {
-    assert.ok(listed.has(name), `${name} missing from CORE_SKILLS or EXTRA_SKILLS`);
-  }
+  const local = extractQuotedArray(installSrc, 'LOCAL_SKILLS');
+  assert.deepEqual([...local].sort(), listSkillDirs());
+  const downloaded = extractQuotedArray(installSrc, 'DOWNLOADED_SKILLS');
+  const retired = extractQuotedArray(installSrc, 'RETIRED_SKILLS');
+  const all = [...local, ...downloaded, ...retired];
+  assert.equal(new Set(all).size, all.length);
 });
 
 function lineCount(text) {
@@ -170,8 +168,7 @@ test('SKILL.md files stay within line and word budgets', () => {
   for (const name of listSkillDirs()) {
     const text = fs.readFileSync(path.join(skillsRoot, name, 'SKILL.md'), 'utf8');
     const words = wordCount(text);
-    const wordCap = SKILL_WORD_CAP_OVERRIDES[name] ?? SKILL_WORD_CAP;
-    assert.ok(words <= wordCap, `${name}/SKILL.md has ${words} words (max ${wordCap})`);
+    assert.ok(words <= SKILL_WORD_CAP, `${name}/SKILL.md has ${words} words (max ${SKILL_WORD_CAP})`);
     const lines = lineCount(text);
     assert.ok(lines <= SKILL_LINE_CAP, `${name}/SKILL.md has ${lines} lines (max ${SKILL_LINE_CAP})`);
   }
@@ -207,19 +204,30 @@ test('relative links in AGENTS.md, README.md and CREDITS.md resolve', () => {
   }
 });
 
-test('every skill named in AGENTS.md and README.md exists', () => {
-  const skills = new Set(listSkillDirs());
+test('AGENTS.md, README.md and local skills name only local or downloaded skills', () => {
   const installSrc = fs.readFileSync(installPath, 'utf8');
   const known = new Set([
-    ...extractQuotedArray(installSrc, 'CORE_SKILLS'),
-    ...extractQuotedArray(installSrc, 'EXTRA_SKILLS'),
+    ...extractQuotedArray(installSrc, 'LOCAL_SKILLS'),
+    ...extractQuotedArray(installSrc, 'DOWNLOADED_SKILLS'),
   ]);
-  for (const name of known) assert.ok(skills.has(name), `installer lists missing skill ${name}`);
+  const retired = extractQuotedArray(installSrc, 'RETIRED_SKILLS');
   for (const file of [agentsPath, readmePath]) {
     const text = fs.readFileSync(file, 'utf8');
     // A backticked kebab-case word that is not a path or flag is a skill reference.
-    for (const [, name] of text.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)) {
-      assert.ok(skills.has(name), `${path.basename(file)} names unknown skill \`${name}\``);
+    for (const [, name] of text.matchAll(/`\/?([a-z]+(?:-[a-z]+)+)`/g)) {
+      assert.ok(known.has(name), `${path.basename(file)} names unknown skill \`${name}\``);
     }
   }
+  for (const file of [agentsPath, readmePath, ...walkMarkdown(skillsRoot)]) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const name of retired) {
+      assert.ok(!text.includes(`\`${name}\``), `${path.relative(repoRoot, file)} names retired skill \`${name}\``);
+    }
+  }
+});
+
+test('the README download command matches the one the installer prints', () => {
+  const downloaded = extractQuotedArray(fs.readFileSync(installPath, 'utf8'), 'DOWNLOADED_SKILLS');
+  const command = `npx skills@latest add mattpocock/skills --global --skill ${downloaded.join(' ')}`;
+  assert.ok(fs.readFileSync(readmePath, 'utf8').includes(command), command);
 });

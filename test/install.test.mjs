@@ -55,7 +55,7 @@ test('installing into the package root keeps skill sources', () => {
   try {
     const pkg = path.join(root, 'pkg');
     copyPackage(pkg);
-    const skill = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const skill = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.appendFileSync(skill, '\nLOCAL_EDIT_DO_NOT_LOSE\n');
 
     const result = runInstall(pkg, ['--repo', pkg]);
@@ -64,7 +64,7 @@ test('installing into the package root keeps skill sources', () => {
     const body = fs.readFileSync(skill, 'utf8');
     assert.match(body, /LOCAL_EDIT_DO_NOT_LOSE/);
     assert.equal(
-      fs.existsSync(path.join(pkg, '.agents', 'skills', 'ship-change', 'SKILL.md')),
+      fs.existsSync(path.join(pkg, '.agents', 'skills', 'setup-guardrails', 'SKILL.md')),
       true,
     );
   } finally {
@@ -80,7 +80,7 @@ test('user install through a symlinked skills tree does not delete package skill
     copyPackage(pkg);
     fs.mkdirSync(home);
     fs.symlinkSync(path.join(pkg, '.agents'), path.join(home, '.agents'));
-    const skill = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const skill = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.appendFileSync(skill, '\nLOCAL_EDIT_DO_NOT_LOSE\n');
 
     const result = runInstall(pkg, ['--user'], { home });
@@ -102,10 +102,10 @@ test('repo install replaces a different tree and keeps package sources', () => {
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const sourceSkill = path.join(pkg, '.agents', 'skills', 'diagnose-bug', 'SKILL.md');
+    const sourceSkill = path.join(pkg, '.agents', 'skills', 'setup-guardrails', 'SKILL.md');
     fs.appendFileSync(sourceSkill, '\nSOURCE_MARKER\n');
 
-    const destSkillDir = path.join(project, '.agents', 'skills', 'diagnose-bug');
+    const destSkillDir = path.join(project, '.agents', 'skills', 'setup-guardrails');
     fs.mkdirSync(destSkillDir, { recursive: true });
     fs.writeFileSync(path.join(destSkillDir, 'SKILL.md'), 'OLD_CONTENT\n');
     fs.writeFileSync(path.join(destSkillDir, 'LOCAL_ONLY.md'), 'precious\n');
@@ -137,11 +137,11 @@ test('a failed skill copy leaves the existing destination in place', () => {
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const blocked = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const blocked = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.chmodSync(blocked, 0);
     locked.push(blocked);
 
-    const destSkillDir = path.join(project, '.agents', 'skills', 'engineering-copilot');
+    const destSkillDir = path.join(project, '.agents', 'skills', 'engineering-handoff');
     fs.mkdirSync(destSkillDir, { recursive: true });
     fs.writeFileSync(path.join(destSkillDir, 'PRECIOUS.md'), 'do-not-lose\n');
 
@@ -150,7 +150,7 @@ test('a failed skill copy leaves the existing destination in place', () => {
     assert.notEqual(result.status, 0);
     assert.equal(fs.readFileSync(path.join(destSkillDir, 'PRECIOUS.md'), 'utf8'), 'do-not-lose\n');
     assert.equal(
-      fs.existsSync(path.join(destSkillDir, '..', '.engineering-copilot.install-tmp')),
+      fs.existsSync(path.join(destSkillDir, '..', '.engineering-handoff.install-tmp')),
       false,
     );
   } finally {
@@ -168,7 +168,7 @@ test('a staged copy that cannot be renamed into place restores the existing dest
     const project = path.join(root, 'project');
     copyPackage(pkg);
     const skillsDir = path.join(project, '.agents', 'skills');
-    const destSkillDir = path.join(skillsDir, 'engineering-copilot');
+    const destSkillDir = path.join(skillsDir, 'engineering-handoff');
     fs.mkdirSync(destSkillDir, { recursive: true });
     fs.writeFileSync(path.join(destSkillDir, 'PRECIOUS.md'), 'do-not-lose\n');
 
@@ -179,8 +179,8 @@ test('a staged copy that cannot be renamed into place restores the existing dest
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /EPERM/);
     assert.equal(fs.readFileSync(path.join(destSkillDir, 'PRECIOUS.md'), 'utf8'), 'do-not-lose\n');
-    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-copilot.install-tmp')), false);
-    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-copilot.install-old')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-handoff.install-tmp')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-handoff.install-old')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -193,22 +193,22 @@ test('a parked skill survives a retry whose copy fails', () => {
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const blocked = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const blocked = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.chmodSync(blocked, 0);
     locked.push(blocked);
 
     const skillsDir = path.join(project, '.agents', 'skills');
-    const parked = path.join(skillsDir, '.engineering-copilot.install-old');
+    const parked = path.join(skillsDir, '.engineering-handoff.install-old');
     fs.mkdirSync(parked, { recursive: true });
     fs.writeFileSync(path.join(parked, 'PRECIOUS.md'), 'do-not-lose\n');
 
     const result = runInstall(pkg, ['--repo', project]);
 
     assert.notEqual(result.status, 0);
-    const restored = path.join(skillsDir, 'engineering-copilot', 'PRECIOUS.md');
+    const restored = path.join(skillsDir, 'engineering-handoff', 'PRECIOUS.md');
     assert.equal(fs.readFileSync(restored, 'utf8'), 'do-not-lose\n');
     assert.equal(fs.existsSync(parked), false);
-    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-copilot.install-tmp')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-handoff.install-tmp')), false);
   } finally {
     for (const file of locked) {
       fs.chmodSync(file, 0o644);
@@ -224,7 +224,7 @@ test('a parked skill is not deleted when it cannot be moved back', () => {
     const project = path.join(root, 'project');
     copyPackage(pkg);
     const skillsDir = path.join(project, '.agents', 'skills');
-    const parked = path.join(skillsDir, '.engineering-copilot.install-old');
+    const parked = path.join(skillsDir, '.engineering-handoff.install-old');
     fs.mkdirSync(parked, { recursive: true });
     fs.writeFileSync(path.join(parked, 'PRECIOUS.md'), 'do-not-lose\n');
 
@@ -235,7 +235,7 @@ test('a parked skill is not deleted when it cannot be moved back', () => {
 const realRenameSync = fs.renameSync;
 fs.renameSync = (from, to) => {
   const target = String(to);
-  if (target.endsWith('engineering-copilot') && !target.includes('.install-')) {
+  if (target.endsWith('engineering-handoff') && !target.includes('.install-')) {
     throw Object.assign(new Error('EPERM: simulated lock, rename ' + target), { code: 'EPERM' });
   }
   return realRenameSync(from, to);
@@ -251,7 +251,7 @@ fs.renameSync = (from, to) => {
     assert.match(result.stderr, /EPERM/);
     assert.ok(result.stderr.includes(parked), result.stderr);
     assert.equal(fs.readFileSync(path.join(parked, 'PRECIOUS.md'), 'utf8'), 'do-not-lose\n');
-    assert.equal(fs.existsSync(path.join(skillsDir, 'engineering-copilot')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, 'engineering-handoff')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -264,13 +264,13 @@ test('a backup beside a live skill survives a failed retry', () => {
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const blocked = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const blocked = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.chmodSync(blocked, 0);
     locked.push(blocked);
 
     const skillsDir = path.join(project, '.agents', 'skills');
-    const destSkillDir = path.join(skillsDir, 'engineering-copilot');
-    const parked = path.join(skillsDir, '.engineering-copilot.install-old');
+    const destSkillDir = path.join(skillsDir, 'engineering-handoff');
+    const parked = path.join(skillsDir, '.engineering-handoff.install-old');
     fs.mkdirSync(destSkillDir, { recursive: true });
     fs.writeFileSync(path.join(destSkillDir, 'LIVE.md'), 'live\n');
     fs.mkdirSync(parked, { recursive: true });
@@ -299,20 +299,20 @@ test('a parked skill is replaced when the retry succeeds', () => {
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const sourceSkill = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const sourceSkill = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.appendFileSync(sourceSkill, '\nSOURCE_MARKER\n');
 
     const skillsDir = path.join(project, '.agents', 'skills');
-    const parked = path.join(skillsDir, '.engineering-copilot.install-old');
+    const parked = path.join(skillsDir, '.engineering-handoff.install-old');
     fs.mkdirSync(parked, { recursive: true });
     fs.writeFileSync(path.join(parked, 'PRECIOUS.md'), 'do-not-lose\n');
 
     const result = runInstall(pkg, ['--repo', project]);
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installed = path.join(skillsDir, 'engineering-copilot', 'SKILL.md');
+    const installed = path.join(skillsDir, 'engineering-handoff', 'SKILL.md');
     assert.match(fs.readFileSync(installed, 'utf8'), /SOURCE_MARKER/);
-    assert.equal(fs.existsSync(path.join(skillsDir, 'engineering-copilot', 'PRECIOUS.md')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, 'engineering-handoff', 'PRECIOUS.md')), false);
     assert.equal(
       fs.readdirSync(skillsDir).some((name) => name.includes('.install-')),
       false,
@@ -328,15 +328,15 @@ test('a backup beside a live skill is removed only after a successful install', 
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const sourceSkill = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const sourceSkill = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.appendFileSync(sourceSkill, '\nSOURCE_MARKER\n');
 
     const skillsDir = path.join(project, '.agents', 'skills');
-    const destSkillDir = path.join(skillsDir, 'engineering-copilot');
+    const destSkillDir = path.join(skillsDir, 'engineering-handoff');
     fs.mkdirSync(destSkillDir, { recursive: true });
     fs.writeFileSync(path.join(destSkillDir, 'LIVE.md'), 'live\n');
-    fs.mkdirSync(path.join(skillsDir, '.engineering-copilot.install-old'), { recursive: true });
-    fs.writeFileSync(path.join(skillsDir, '.engineering-copilot.install-old', 'PRECIOUS.md'), 'old\n');
+    fs.mkdirSync(path.join(skillsDir, '.engineering-handoff.install-old'), { recursive: true });
+    fs.writeFileSync(path.join(skillsDir, '.engineering-handoff.install-old', 'PRECIOUS.md'), 'old\n');
 
     const result = runInstall(pkg, ['--repo', project]);
 
@@ -358,10 +358,10 @@ test('a briefly locked destination is retried and installed', () => {
     const pkg = path.join(root, 'pkg');
     const project = path.join(root, 'project');
     copyPackage(pkg);
-    const sourceSkill = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const sourceSkill = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.appendFileSync(sourceSkill, '\nSOURCE_MARKER\n');
     const skillsDir = path.join(project, '.agents', 'skills');
-    const destSkillDir = path.join(skillsDir, 'engineering-copilot');
+    const destSkillDir = path.join(skillsDir, 'engineering-handoff');
     fs.mkdirSync(destSkillDir, { recursive: true });
     fs.writeFileSync(path.join(destSkillDir, 'SKILL.md'), 'OLD_CONTENT\n');
 
@@ -371,8 +371,8 @@ test('a briefly locked destination is retried and installed', () => {
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.match(fs.readFileSync(path.join(destSkillDir, 'SKILL.md'), 'utf8'), /SOURCE_MARKER/);
-    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-copilot.install-tmp')), false);
-    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-copilot.install-old')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-handoff.install-tmp')), false);
+    assert.equal(fs.existsSync(path.join(skillsDir, '.engineering-handoff.install-old')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -400,27 +400,21 @@ test('user install with --compat writes antigravity config skills and gemini sla
     const result = runInstall(pkg, ['--user', '--compat'], { home });
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.equal(fs.existsSync(path.join(home, '.agents', 'skills', 'ship-change', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.agents', 'skills', 'caveman', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.claude', 'skills', 'ship-change', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.claude', 'skills', 'caveman', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.cursor', 'skills', 'ship-change', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'ship-change', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'caveman', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'tutor-me', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.agents', 'skills', 'setup-guardrails', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.claude', 'skills', 'setup-guardrails', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.cursor', 'skills', 'setup-guardrails', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(home, '.gemini', 'config', 'skills', 'setup-guardrails', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'antigravity', 'skills')), false);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'skills')), false);
-    assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'ship-change.toml')), true);
-    assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'caveman.toml')), true);
-    assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'tutor-me.toml')), true);
+    assert.equal(fs.existsSync(path.join(home, '.gemini', 'commands', 'setup-guardrails.toml')), true);
     assert.equal(fs.existsSync(path.join(home, '.gemini', 'GEMINI.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.codex', 'AGENTS.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.claude', 'CLAUDE.md')), true);
     assert.equal(fs.existsSync(path.join(home, '.agents', 'AGENTS.md')), true);
 
-    const cmdToml = fs.readFileSync(path.join(home, '.gemini', 'commands', 'ship-change.toml'), 'utf8');
-    assert.match(cmdToml, /^description = "Use when starting a ticket/m);
-    assert.match(cmdToml, /^prompt = "Activate and follow the `ship-change` skill/m);
+    const cmdToml = fs.readFileSync(path.join(home, '.gemini', 'commands', 'setup-guardrails.toml'), 'utf8');
+    assert.match(cmdToml, /^description = "Use only when the user asks to set up guardrails/m);
+    assert.match(cmdToml, /^prompt = "Activate and follow the `setup-guardrails` skill/m);
     assert.equal(cmdToml.includes('{{args}}'), false);
     assert.equal(cmdToml.includes('!{'), false);
     assert.equal(cmdToml.includes('@{'), false);
@@ -450,33 +444,29 @@ test('repo install with --compat writes claude skills, gemini slash commands, an
     copyPackage(pkg);
     fs.mkdirSync(project);
 
-    const copilotPath = path.join(pkg, '.agents', 'skills', 'engineering-copilot', 'SKILL.md');
+    const handoffPath = path.join(pkg, '.agents', 'skills', 'engineering-handoff', 'SKILL.md');
     fs.writeFileSync(
-      copilotPath,
-      '---\r\nname: engineering-copilot\r\ndescription: "Use for CRLF final-key frontmatter check."\r\n---\r\n\r\n# Copilot\r\n',
+      handoffPath,
+      '---\r\nname: engineering-handoff\r\ndescription: "Use for CRLF final-key frontmatter check."\r\n---\r\n\r\n# Handoff\r\n',
       'utf8',
     );
 
     const result = runInstall(pkg, ['--repo', project, '--compat']);
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.equal(fs.existsSync(path.join(project, '.agents', 'skills', 'ship-change', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(project, '.agents', 'skills', 'caveman', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(project, '.claude', 'skills', 'ship-change', 'SKILL.md')), true);
-    assert.equal(fs.existsSync(path.join(project, '.claude', 'skills', 'caveman', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(project, '.agents', 'skills', 'setup-guardrails', 'SKILL.md')), true);
+    assert.equal(fs.existsSync(path.join(project, '.claude', 'skills', 'setup-guardrails', 'SKILL.md')), true);
     assert.equal(fs.existsSync(path.join(project, '.gemini', 'skills')), false);
-    assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'ship-change.toml')), true);
-    assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'caveman.toml')), true);
-    assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'tutor-me.toml')), false);
+    assert.equal(fs.existsSync(path.join(project, '.gemini', 'commands', 'setup-guardrails.toml')), true);
     assert.equal(fs.existsSync(path.join(project, 'AGENTS.md')), true);
     assert.equal(fs.existsSync(path.join(project, 'GEMINI.md')), true);
 
-    const copilotToml = fs.readFileSync(
-      path.join(project, '.gemini', 'commands', 'engineering-copilot.toml'),
+    const handoffToml = fs.readFileSync(
+      path.join(project, '.gemini', 'commands', 'engineering-handoff.toml'),
       'utf8',
     );
-    assert.match(copilotToml, /^description = "Use for CRLF final-key frontmatter check\."$/m);
-    assert.match(copilotToml, /read `\.agents\/skills\/engineering-copilot\/SKILL\.md`/);
+    assert.match(handoffToml, /^description = "Use for CRLF final-key frontmatter check\."$/m);
+    assert.match(handoffToml, /read `\.agents\/skills\/engineering-handoff\/SKILL\.md`/);
 
     const agentsMd = fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8');
     const geminiMd = fs.readFileSync(path.join(project, 'GEMINI.md'), 'utf8');
@@ -486,66 +476,96 @@ test('repo install with --compat writes claude skills, gemini slash commands, an
       /Re-install: `npx github:razvantomegea\/agentic-engineering --repo \. --compat`/,
     );
     assert.equal(geminiMd, agentsMd);
-
-    const extrasResult = runInstall(pkg, ['--repo', project, '--with-extras', '--compat']);
-    assert.equal(extrasResult.status, 0, extrasResult.stderr || extrasResult.stdout);
-    assert.match(
-      fs.readFileSync(path.join(project, 'GEMINI.md'), 'utf8'),
-      /Re-install: `npx github:razvantomegea\/agentic-engineering --repo \. --with-extras --compat`/,
-    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('caveman Apache-2.0 license and notices ship in package metadata, CREDITS.md, and every installed copy', async (t) => {
-  await t.test('package.json includes CREDITS.md and CREDITS.md carries full Apache-2.0 text', () => {
-    const pkgJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-    assert.ok(pkgJson.files.includes('CREDITS.md'), 'package.json files must include CREDITS.md');
+const OWNED = '---\nname: x\nmetadata:\n  author: Razvan Tomgea\n---\n';
 
-    const credits = fs.readFileSync(path.join(repoRoot, 'CREDITS.md'), 'utf8');
-    assert.match(credits, /TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/);
-    assert.match(credits, /END OF TERMS AND CONDITIONS/);
-  });
+function writeSkill(root, name, body) {
+  fs.mkdirSync(path.join(root, name), { recursive: true });
+  fs.writeFileSync(path.join(root, name, 'SKILL.md'), body);
+}
 
-  await t.test('installed copies (--repo, --user, --compat) include caveman/LICENSE with notices and full Apache-2.0 + MIT terms', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-caveman-license-'));
-    try {
-      const pkg = path.join(root, 'pkg');
-      const home = path.join(root, 'home');
-      const repoDefault = path.join(root, 'repo-default');
-      const repoCompat = path.join(root, 'repo-compat');
-      copyPackage(pkg);
-      fs.mkdirSync(home);
-      fs.mkdirSync(repoDefault);
-      fs.mkdirSync(repoCompat);
-
-      assert.equal(runInstall(pkg, ['--repo', repoDefault]).status, 0);
-      assert.equal(runInstall(pkg, ['--repo', repoCompat, '--compat']).status, 0);
-      assert.equal(runInstall(pkg, ['--user', '--compat'], { home }).status, 0);
-
-      const expectedSkillDirs = [
-        path.join(repoDefault, '.agents', 'skills', 'caveman'),
-        path.join(repoCompat, '.agents', 'skills', 'caveman'),
-        path.join(repoCompat, '.claude', 'skills', 'caveman'),
-        path.join(home, '.agents', 'skills', 'caveman'),
-        path.join(home, '.claude', 'skills', 'caveman'),
-        path.join(home, '.cursor', 'skills', 'caveman'),
-        path.join(home, '.gemini', 'config', 'skills', 'caveman'),
-      ];
-
-      for (const dir of expectedSkillDirs) {
-        assert.equal(fs.existsSync(path.join(dir, 'SKILL.md')), true, `missing SKILL.md in ${dir}`);
-        const licensePath = path.join(dir, 'LICENSE');
-        assert.equal(fs.existsSync(licensePath), true, `missing LICENSE in ${dir}`);
-        const licenseText = fs.readFileSync(licensePath, 'utf8');
-        assert.match(licenseText, /Copyright 2026 Julius Brussee/);
-        assert.match(licenseText, /TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/);
-        assert.match(licenseText, /END OF TERMS AND CONDITIONS/);
-        assert.match(licenseText, /MIT License/);
-      }
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+test('user install deletes retired skills and commands, and keeps skills from other authors', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-retired-user-'));
+  try {
+    const pkg = path.join(root, 'pkg');
+    const home = path.join(root, 'home');
+    copyPackage(pkg);
+    const skillRoots = ['.agents/skills', '.claude/skills', '.cursor/skills', '.gemini/config/skills'].map(
+      (dir) => path.join(home, dir),
+    );
+    for (const skills of skillRoots) {
+      writeSkill(skills, 'plan-change', OWNED);
+      writeSkill(skills, 'retro', '---\nname: retro\n---\nfrom another author\n');
+      writeSkill(skills, 'my-own-skill', OWNED);
     }
-  });
+    writeSkill(skillRoots[0], 'ship-change', OWNED);
+    fs.symlinkSync(path.join(skillRoots[0], 'ship-change'), path.join(skillRoots[1], 'ship-change'));
+    const commands = path.join(home, '.gemini', 'commands');
+    fs.mkdirSync(commands, { recursive: true });
+    fs.writeFileSync(
+      path.join(commands, 'plan-change.toml'),
+      'prompt = "Activate and follow the `plan-change` skill"\n',
+    );
+    fs.writeFileSync(path.join(commands, 'retro.toml'), 'prompt = "my own retro"\n');
+
+    const result = runInstall(pkg, ['--user'], { home });
+
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    for (const skills of skillRoots) {
+      assert.equal(fs.existsSync(path.join(skills, 'plan-change')), false, skills);
+      assert.equal(fs.existsSync(path.join(skills, 'retro', 'SKILL.md')), true, skills);
+      assert.equal(fs.existsSync(path.join(skills, 'my-own-skill', 'SKILL.md')), true, skills);
+      assert.equal(fs.lstatSync(path.join(skills, 'ship-change'), { throwIfNoEntry: false }), undefined);
+    }
+    assert.equal(fs.existsSync(path.join(commands, 'plan-change.toml')), false);
+    assert.equal(fs.existsSync(path.join(commands, 'retro.toml')), true);
+    assert.match(result.stdout, /Kept .*retro.*not from agentic-engineering/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('repo install deletes retired skills from the project', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-retired-repo-'));
+  try {
+    const pkg = path.join(root, 'pkg');
+    const project = path.join(root, 'project');
+    copyPackage(pkg);
+    for (const dir of ['.agents', '.claude']) {
+      writeSkill(path.join(project, dir, 'skills'), 'review-change', OWNED);
+    }
+
+    const result = runInstall(pkg, ['--repo', project]);
+
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(fs.existsSync(path.join(project, '.agents', 'skills', 'review-change')), false);
+    assert.equal(fs.existsSync(path.join(project, '.claude', 'skills', 'review-change')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('install prints the download command for the scope and does not run it', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-download-'));
+  try {
+    const pkg = path.join(root, 'pkg');
+    const home = path.join(root, 'home');
+    const project = path.join(root, 'project');
+    copyPackage(pkg);
+    fs.mkdirSync(home);
+    fs.mkdirSync(project);
+
+    const user = runInstall(pkg, ['--user'], { home });
+    const repo = runInstall(pkg, ['--repo', project]);
+
+    assert.match(user.stdout, /npx skills@latest add mattpocock\/skills --global --skill grill-with-docs /);
+    assert.match(repo.stdout, /npx skills@latest add mattpocock\/skills --skill grill-with-docs /);
+    assert.equal(fs.existsSync(path.join(home, '.agents', 'skills', 'implement')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

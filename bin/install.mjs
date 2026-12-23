@@ -6,7 +6,6 @@
  *   npx github:razvantomegea/agentic-engineering --user
  *   npx github:razvantomegea/agentic-engineering --repo .
  *   npx github:razvantomegea/agentic-engineering --user --compat
- *   node bin/install.mjs --user --with-extras
  */
 
 import fs from 'node:fs';
@@ -20,7 +19,20 @@ const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const SKILLS_SRC = path.join(PACKAGE_ROOT, '.agents', 'skills');
 const AGENTS_SRC = path.join(PACKAGE_ROOT, 'AGENTS.md');
 
-const CORE_SKILLS = [
+const LOCAL_SKILLS = ['setup-guardrails', 'engineering-handoff'];
+
+const DOWNLOADED_SKILLS = [
+  'grill-with-docs',
+  'grilling',
+  'domain-modeling',
+  'implement',
+  'tdd',
+  'codebase-design',
+  'code-review',
+  'diagnosing-bugs',
+];
+
+const RETIRED_SKILLS = [
   'engineering-copilot',
   'explore-system',
   'plan-change',
@@ -28,15 +40,10 @@ const CORE_SKILLS = [
   'guided-implementation',
   'diagnose-bug',
   'review-change',
-  'engineering-handoff',
   'ship-change',
   'audit-agent-setup',
   'retro',
-  'setup-guardrails',
   'caveman',
-];
-
-const EXTRA_SKILLS = [
   'architecture-picture',
   'frontend-interview-drill',
   'frontend-manual-practice',
@@ -46,12 +53,12 @@ const EXTRA_SKILLS = [
 function usage() {
   console.log(`Usage: agentic-engineering [options]
 
-Install agentic engineering skills and AGENTS.md.
+Install AGENTS.md and the local skills, delete the skills this repo retired,
+and print the command that downloads the everyday skills.
 
 Options:
   --user              Install to ~/.agents/skills + ~/.agents/AGENTS.md (+ Codex/Claude policy)
   --repo <path>       Install to <path>/AGENTS.md and <path>/.agents/skills
-  --with-extras       Include optional skills in --repo installs (always on for --user)
   --compat            Also write Claude/Cursor/Antigravity skill mirrors and Gemini CLI /commands
   -h, --help          Show this help
 
@@ -69,7 +76,6 @@ function parseArgs(argv) {
   const opts = {
     user: false,
     repo: null,
-    withExtras: false,
     compat: false,
     help: false,
   };
@@ -84,8 +90,6 @@ function parseArgs(argv) {
         throw new Error('--repo requires a path');
       }
       opts.repo = next;
-    } else if (arg === '--with-extras') {
-      opts.withExtras = true;
     } else if (arg === '--compat') {
       opts.compat = true;
     } else if (arg === '-h' || arg === '--help') {
@@ -266,6 +270,42 @@ function syncSkills(names, destSkillsRoot) {
   }
 }
 
+function readIfPresent(file) {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+}
+
+// `.agents/skills` must come last in skillDirs: other hosts may link into it,
+// and a link can only be identified while its target still exists.
+function removeRetiredSkills(root, skillDirs) {
+  const commandsDir = path.join(root, '.gemini', 'commands');
+  for (const name of RETIRED_SKILLS) {
+    for (const dir of skillDirs) {
+      const target = path.join(root, dir, name);
+      const isOurs = /^  author: .*Razvan Tomgea/m.test(readIfPresent(path.join(target, 'SKILL.md')));
+      removeRetired(target, isOurs);
+    }
+    const command = path.join(commandsDir, `${name}.toml`);
+    removeRetired(command, readIfPresent(command).includes(`Activate and follow the \`${name}\` skill`));
+  }
+}
+
+function removeRetired(target, isOurs) {
+  if (!fs.lstatSync(target, { throwIfNoEntry: false })) return;
+  if (isOurs) {
+    rmrf(target);
+    console.log(`Deleted retired ${target}`);
+  } else {
+    console.log(`Kept ${target}: not from agentic-engineering`);
+  }
+}
+
+function printDownloadCommand(scopeFlag) {
+  console.log(`
+Everyday skills are downloaded separately from mattpocock/skills:
+  npx skills@latest add mattpocock/skills ${scopeFlag}--skill ${DOWNLOADED_SKILLS.join(' ')}
+`);
+}
+
 function readCanonicalAgents() {
   if (!fs.existsSync(AGENTS_SRC)) {
     throw new Error(`Missing AGENTS.md at ${AGENTS_SRC}`);
@@ -273,7 +313,7 @@ function readCanonicalAgents() {
   return fs.readFileSync(AGENTS_SRC, 'utf8');
 }
 
-function rewriteAgentsMd(content, mode, { home, skillsHint, compat = false, withExtras = false }) {
+function rewriteAgentsMd(content, mode, { home, skillsHint, compat = false }) {
   const normalized = content.replace(/^\uFEFF/, '');
   const lines = normalized.split(/\r?\n/);
   if (lines.length < 3 || lines[0] !== '# AGENTS.md') {
@@ -283,7 +323,6 @@ function rewriteAgentsMd(content, mode, { home, skillsHint, compat = false, with
   let pointer;
   if (mode === 'repo') {
     const flags = ['--repo .'];
-    if (withExtras) flags.push('--with-extras');
     if (compat) flags.push('--compat');
     pointer =
       'Installed from [agentic-engineering](https://github.com/razvantomegea/agentic-engineering). ' +
@@ -375,12 +414,18 @@ User-level always-on for Claude Code, written by \`${installCmd}\`. Skills: \`${
   writeText(path.join(home, '.claude', 'CLAUDE.md'), body);
 }
 
-function installUser({ withExtras, compat }) {
+function installUser({ compat }) {
   const home = homeDir();
   const agentsSkills = path.join(home, '.agents', 'skills');
-  const names = [...CORE_SKILLS, ...EXTRA_SKILLS];
+  const names = LOCAL_SKILLS;
 
   syncSkills(names, agentsSkills);
+  removeRetiredSkills(home, [
+    path.join('.claude', 'skills'),
+    path.join('.cursor', 'skills'),
+    path.join('.gemini', 'config', 'skills'),
+    path.join('.agents', 'skills'),
+  ]);
 
   if (compat) {
     syncSkills(names, path.join(home, '.claude', 'skills'));
@@ -406,15 +451,16 @@ function installUser({ withExtras, compat }) {
   }
 }
 
-function installRepo(repoPath, { withExtras, compat }) {
+function installRepo(repoPath, { compat }) {
   const resolved = path.resolve(repoPath);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
     throw new Error(`--repo path is not a directory: ${resolved}`);
   }
 
-  const names = withExtras ? [...CORE_SKILLS, ...EXTRA_SKILLS] : [...CORE_SKILLS];
+  const names = LOCAL_SKILLS;
   const agentsSkills = path.join(resolved, '.agents', 'skills');
   syncSkills(names, agentsSkills);
+  removeRetiredSkills(resolved, [path.join('.claude', 'skills'), path.join('.agents', 'skills')]);
 
   if (compat) {
     syncSkills(names, path.join(resolved, '.claude', 'skills'));
@@ -427,7 +473,6 @@ function installRepo(repoPath, { withExtras, compat }) {
     home: homeDir(),
     skillsHint: '.agents/skills',
     compat,
-    withExtras,
   });
   writeText(path.join(resolved, 'AGENTS.md'), agentsBody);
   if (compat) {
@@ -488,7 +533,7 @@ async function main() {
     return;
   }
 
-  let { user, repo, withExtras, compat } = opts;
+  let { user, repo, compat } = opts;
 
   if (!user && !repo) {
     if (!process.stdin.isTTY) {
@@ -508,10 +553,12 @@ async function main() {
 
   try {
     if (user) {
-      installUser({ withExtras, compat });
+      installUser({ compat });
+      printDownloadCommand('--global ');
     }
     if (repo) {
-      installRepo(repo, { withExtras, compat });
+      installRepo(repo, { compat });
+      if (!user) printDownloadCommand('');
     }
     console.log('Done.');
   } catch (err) {
