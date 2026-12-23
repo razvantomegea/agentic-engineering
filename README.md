@@ -27,7 +27,7 @@ Pick your agents when it asks. Do not also install his Claude Code plugin: it ad
 | Situation | What you type |
 |---|---|
 | Small or clear change | Nothing, just ask |
-| Open decisions, or hard to undo | `/grill-with-docs`, then `/implement` |
+| Open decisions, or hard to undo | `/grill-with-docs`, then `/implement docs/specs/<slug>.md` |
 | Hard bug | `/diagnosing-bugs` |
 | Risky change: auth, payments, security, migrations, data loss, infra | The second row, then `/engineering-handoff` |
 | New product repo without automated checks | `/setup-guardrails`, once |
@@ -45,9 +45,63 @@ You type these commands. The other downloaded skills are called for you:
 | `engineering-handoff` | this repo | you, or the agent for risky changes |
 | `setup-guardrails` | this repo | you |
 
-`/implement` commits its work to the current branch, so create a branch first. `code-review` compares the change with the original request, so keep the request in an issue or `docs/specs/<slug>.md`.
+From open decisions to code:
+
+1. Create a branch, because `/implement` commits to the current one.
+2. Run `/grill-with-docs <your request>` in normal mode, not plan mode, which blocks writing the docs. Answer the questions until nothing is open.
+3. Confirm the shared understanding. The agent then writes `docs/specs/<slug>.md` with your original request and the decisions, unless the spec will live in an issue; `AGENTS.md` tells it to.
+4. Read the spec, then run `/implement docs/specs/<slug>.md`, in a fresh session if the grilling was long. `code-review` checks the result against that spec.
 
 For work that spans several sessions, his [/to-spec and /to-tickets](https://github.com/mattpocock/skills#reference) fit between grilling and implementing. Add them only when you need them.
+
+## Which model and effort
+
+Recommendations, not policy. They apply to any model, hosted or open source.
+
+| Situation | Model level | Effort |
+|---|---|---|
+| Mechanical bulk work: renames, extraction, formatting | 1 | `low` |
+| Small or clear change you can check quickly | 2 or 3 | `low` |
+| Grilling, planning, design | 3 | `medium`, or `high` for hard trade-offs |
+| Implementing an agreed plan | 3 | `medium` |
+| Hard bug | 3 | `high` |
+| Separate code review | 3, ideally a different model from the author | `medium` |
+| Handling review comments, from bots or colleagues | 3 | `medium`, or `high` for unclear bugs and design objections |
+| Risky change, every step: plan, implement, review, comments | 4 | `high` |
+| Handoff | 3 | `medium` |
+| Large agent team, or days of unattended work | 4 | `high` |
+
+If the vendor recommends starting at `high`, use `high` where the table says `medium`. `/implement` runs its own review in the same session, so it uses the model you started it with.
+
+If the result falls short, raise effort one step first, then the model level. Keep `xhigh` for when `high` falls short. If the result is good, try one step lower next time.
+
+**Model levels** describe what you can trust a model with:
+
+| Level | You can trust it to |
+|---|---|
+| 1 | Follow exact instructions on simple, repetitive work |
+| 2 | Make small, well-described changes that you check |
+| 3 | Plan, implement and debug a normal feature in a real codebase |
+| 4 | Handle the hardest problems and long unattended work |
+
+To place a model, open source or not, give it a task from your own repo that you already know the answer to. A model that cannot reliably use tools is not suitable for agent work at any level, whatever its benchmark scores. For a model you host yourself, test the exact size and quantization you run.
+
+**Effort** is `low`, `medium`, `high` or `xhigh`. Hosts may use other names or offer fewer steps: use the nearest one. If a model has no effort setting, choose by model level only. The same name does not mean the same amount of thinking on every model, so retest after switching.
+
+**Examples, for reference only** (checked 2026-12-23):
+
+| Level | Claude | Codex | Gemini |
+|---|---|---|---|
+| 1 | Haiku 5.5 (`medium`) | GPT-6 Luna | Gemini 3.5 Flash-Lite |
+| 2 | Sonnet 5.6 (`medium`) | GPT-6.1 Terra | Gemini Helium (`high`), successor to Hydrogen |
+| 3 | Opus 5.6 (`medium`) | GPT-6.2 Sol (`medium`) | Gemini 4 Neon (`high`) |
+| 4 | Fable 5.2 (`high`) | GPT-6.3 Astra | Gemini 4 Carbon (`medium`, stops at `high`) |
+
+In brackets: the vendor's default or suggested starting effort, where we could confirm one.
+
+The placements and the situation table are this repo's judgement, not benchmarked, and the same level does not mean equal quality. Vendors describe what their models are for, but we found no full ranking. Level 2 is the least certain: Google also recommends Helium at `high` for complex coding, so it may do level 3 work for you.
+
+Sources: [Claude models](https://platform.claude.com/docs/en/about-claude/models/overview), [Claude effort](https://platform.claude.com/docs/en/build-with-claude/effort), [OpenAI model selection](https://learn.chatgpt.com/docs/model-selection), [choosing a Gemini model](https://aistudio.google.com/docs/choosing-a-model), [Gemini thinking](https://aistudio.google.com/docs/thinking), [Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon).
 
 ## Code review
 
@@ -66,6 +120,18 @@ Paste the original request, not the plan: a review against the plan cannot catch
 
 Claude Code has a built-in command with the same name. The downloaded skill's report has "Standards" and "Spec" sections.
 
+### Handling review comments
+
+For comments on your pull request, from bots such as Greptile and CodeRabbit or from colleagues, start a fresh session, give it the spec, and use:
+
+> Go through the review comments on this PR. Check each one against the code and the original request before changing anything. Sort them into: valid, wrong, or needs my decision, with a short reason. For claimed bugs, reproduce the problem first. Then stop and show me the list.
+
+Once you agree with the list, have the agent fix the valid ones, run the full check and draft the replies. Read replies before they are posted under your name.
+
+- **Bots** can be wrong or miss context, so treat each comment as a claim to check. As a rule of thumb, stop after two rounds unless a real bug is still open.
+- **Colleagues** often know things that are not in the code. If you disagree or a comment is unclear, ask them.
+- After substantial fixes, run `/code-review main` again.
+
 ## Policy
 
 [AGENTS.md](AGENTS.md) is always loaded and holds the workflow, the hard rules and the definition of done. Product facts stay in each repo's README and `docs/`. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++).
@@ -81,18 +147,6 @@ Why so few skills: see the [decision](docs/decisions/2026-12-23-minimal-skill-se
 | `--compat` | Also copy the local skills for Claude Code, Cursor and Antigravity, and write Gemini CLI commands |
 
 For a `--repo` install, run the download command inside that repo without `--global`. From a local clone, use `node bin/install.mjs --user --compat`.
-
-## Optional: model choice
-
-Not policy; pick what your hosts offer. Use lower effort for mechanical edits, higher for trade-offs and hard regressions. Raise effort before switching models, and retest your settings after a model change: levels don't map across models.
-
-| Phase | Claude | Codex | Gemini |
-|-------|--------|-------|--------|
-| Explore, plan, review | Opus 5.6 `medium`, higher for hard trade-offs; Fable 5.2 to lead large agent teams | GPT-6.3 Astra, `low` for a first pass; useful as an independent reviewer | Gemini 4 Neon `high`; `xhigh` only when `high` falls short |
-| Implement, debug | Opus 5.6 `medium`; `low` when you can check the result quickly | GPT-6.2 Sol at the client's default effort | Gemini 4 Neon `high`, lower for everyday edits |
-| Handoff | Opus 5.6 `medium` | GPT-6.2 Sol | Gemini 4 Neon `high` |
-
-Sources: [Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/), [Codex models](https://learn.chatgpt.com/codex/models), [Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon). The phase mapping is this repo's judgement.
 
 ## Optional: host tips
 

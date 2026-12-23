@@ -22,6 +22,8 @@ Use the least process that fits. Most work needs no skill.
 
 The user's original request is the spec, together with the decisions agreed afterwards. Before building, compare your plan with it and ask about any choice of yours that weakens a requirement. Treat untested algorithms and numbers as guesses, and try them on realistic data. Review the result against the request, not only the plan.
 
+When a `/grill-with-docs` session for work that will be built ends and the user confirms, write `docs/specs/<slug>.md`, unless the spec will live in an issue. Include the original request word for word, the agreed decisions, what is out of scope, and how to check it is done. Then stop, so the user can read it and start `/implement`.
+
 Specs live in the issue or `docs/specs/<slug>.md`, terms in `GLOSSARY.md`, and hard-to-reverse decisions in `docs/adr/`. No issue tracker setup is needed.
 
 ## Hard rules
@@ -38,6 +40,8 @@ Specs live in the issue or `docs/specs/<slug>.md`, terms in `GLOSSARY.md`, and h
 ## Code
 
 Correct, then clear, then small. Reuse or extend before creating, and keep a feature's rules in one obvious place. Add no layer or option without a present need. Names explain the code; comment only what code cannot say.
+
+Before writing code, look for a way to do it by deleting, reusing, or using the standard library or an installed dependency. Choose the smallest diff that fully meets the request, and never save lines by dropping tests, error handling or clarity. Read only the files you need, and keep reports short.
 
 ## Done
 
