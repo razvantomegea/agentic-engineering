@@ -16,7 +16,7 @@ metadata:
 
 Transfer ownership so the engineer can find, explain, and change the feature later without reopening this chat — including **why this shape is the least code that stays readable**. Explain real implementation from code, not an invented narrative; do not teach syntax or enumerate every line.
 
-**When:** required at L2 only for risk domains (auth, payments, security, migrations, data loss, infra, money-moving APIs); always at L3 (`AGENTS.md#Workflow`). Skip for trivial local changes; otherwise run only when asked.
+**When:** required for risk domains (`AGENTS.md#Workflow`); otherwise run only when asked.
 
 ## 1. Give a compact system map
 
@@ -74,4 +74,4 @@ For substantial architectural work, include a compact before/after map. Don't fo
 ## Examples
 
 - **Use:** "Handoff the search debounce change; quiz me."
-- **Do not use:** Still implementing steps → `implement-change` / `guided-implementation`.
+- **Do not use:** while the change is still being implemented.

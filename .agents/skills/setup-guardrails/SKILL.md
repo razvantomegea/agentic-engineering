@@ -12,7 +12,7 @@ metadata:
 
 # Setup Guardrails
 
-Move every mechanical rule out of prose and into tooling. Runs in a **product repo**, never in `agentic-engineering` itself. Prose keeps judgement calls only (`review-change`). Routine chat follows [caveman](../caveman/SKILL.md) (full prose for approval prompts, risks, irreversible actions, security, and persisted files).
+Move every mechanical rule out of prose and into tooling. Runs in a **product repo**, never in `agentic-engineering` itself. Prose keeps judgement calls only (`code-review`).
 
 ## Phase 1 — read-only audit, then STOP
 
@@ -82,4 +82,4 @@ Run the new check command and show its output; feed the guard one blocked and on
 ## Examples
 
 - **Use:** "Set up guardrails for this repo."
-- **Do not use:** fixing a lint error inside a feature → `implement-change`.
+- **Do not use:** fixing a lint error inside a feature.

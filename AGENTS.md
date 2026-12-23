@@ -11,50 +11,34 @@ Build reliable software quickly while the engineer keeps ownership.
 >
 > **When I'm confused, don't immediately solve the problem for me. First help me build the smallest mental model necessary to reason about it.**
 
+## Workflow
+
+Use the least process that fits. Most work needs no skill.
+
+- **Small or clear change:** no skill. Implement, run the check, report.
+- **Open decisions, or a change that is hard to undo:** the user types `/grill-with-docs`, then `/implement`, which runs `tdd` and `code-review` itself. Suggest this when you see it is needed; do not start building on guesses.
+- **Hard bug:** `diagnosing-bugs`. Get a failing check before trying a fix.
+- **Risk domain** (auth, payments, security, migrations, data loss, infra): grill first, and finish with `engineering-handoff`.
+
+The user's original request is the spec, together with the decisions agreed afterwards. Before building, compare your plan with it and ask about any choice of yours that weakens a requirement. Treat untested algorithms and numbers as guesses, and try them on realistic data. Review the result against the request, not only the plan.
+
+Specs live in the issue or `docs/specs/<slug>.md`, terms in `GLOSSARY.md`, and hard-to-reverse decisions in `docs/adr/`. No issue tracker setup is needed.
+
 ## Hard rules
 
-- **Skills are mandatory.** Before a step that names a skill, load its `SKILL.md` and follow it, never a summary. Every plan request uses `plan-change`. Host features (plan mode, sidebar, prompt hooks, built-in review) only set where output goes and when to stop.
 - Stay in the requested scope; list other work at the end. Do not print secrets or read `.env` files.
 - Do not delete data, force-push, or change auth, migrations, or architecture unless the request explicitly includes that.
 - Do not add dependencies unless required and explained.
-- Do not change a test or add a suppression (`any`, ignore/disable comments, skipped tests) to make an implementation pass.
-- Never loosen a strictness config (tsconfig, linter, clippy, mypy, warning flags) to make something pass.
+- Do not weaken a test, add a suppression (`any`, ignore comments, skipped tests), or loosen a strictness config to make something pass.
 - Never bypass a guard (agent hook, git hook, CI, lint rule) or use `--no-verify`. If blocked, stop and ask.
-- **Correct before small or fast:** correct > clear > small; hard rules are never traded off. When the correct path is blocked, or costs more than the request implies, stop and ask; never substitute an easier path. Forbidden shortcuts: `implement-change/INTEGRITY.md`.
-- **Fix at the owner, no workarounds** (INTEGRITY I15). **Code explains itself:** no new comment unless code cannot say it (SIMPLICITY rule 4).
-- Do not run package-manager or project scripts unless the request or verification requires it; otherwise name the command and wait.
-- **Verify, don't guess.** Confirm every path, symbol, command, config key, and third-party API in the repository or the installed version. If you cannot, say so.
+- Never hide a failure: no swallowed errors, silent fallbacks, test-only special cases, stubs reported as done, or retries that mask flakiness.
+- Fix the cause where it lives, not around it. When the correct path is blocked or costs more than the request implies, stop and ask.
+- Confirm paths, commands and third-party APIs in the repository or the installed version. If you cannot, say so.
 
-## Output economy
+## Code
 
-Write short, complete sentences and start with the answer. Report findings, decisions and blockers, not routine tool calls. Reference `path:line` or minimal diffs, never full files unless asked. Long logs go to a scratch file; show command, exit status, counts, failure lines. Never drop triage slots, risk trade-offs, mental-model help or evidence labels.
+Correct, then clear, then small. Reuse or extend before creating, and keep a feature's rules in one obvious place. Add no layer or option without a present need. Names explain the code; comment only what code cannot say.
 
-## Request triage (first reply to non-trivial work)
+## Done
 
-1. State a level guess (L0–L3) and why, in one line. Unsure: take the higher; risk domains are at least L2.
-2. Check five slots (state only what is non-obvious or constrained): observable outcome, scope in/out, behavior to preserve, constraints touched (security, data, compat, perf, cost), verification.
-3. Inferable and reversible: state the assumption in one line and proceed. Changes the design: ask.
-4. Ask one batched round: concrete scenario, options with consequences, recommendation first; use the host's question tool.
-
-## Workflow
-
-```text
-L0 trivial        implement → check
-L1 normal         inline plan (≤10 lines: home, seams, steps, checks) → build (small tested slices) → check → review if risky
-L2 significant    plan-change (question rounds + SHORT plan) → readiness self-check → human accepts
-                  → implement-change → distill to docs/ → check → review-change (fresh context)
-                  → fix BLOCKING/IMPORTANT → delete the finished plan
-                  → engineering-handoff only for risk domains
-L3 architectural  as L2 + FULL plan template + independent plan review + ADR + handoff always
-Any failure       diagnose-bug
-```
-
-**Durable truth lives in `docs/`** (spec, PRD or `docs/specs/<slug>.md`), never in code comments or finished plans. Risk domains: auth, payments, security, migrations, data loss, infra, money-moving APIs. Hard-to-reverse decisions get an ADR (`docs/adr/`). Unsure which skill: `engineering-copilot`.
-
-## Phase boundary
-
-Planning and review are documentation-only: inspect, ask, write docs. They never execute code or modify implementation, tests or configuration.
-
-## Evidence and done
-
-Evidence labels: **PROVEN**, **TESTED**, **STATICALLY SUPPORTED**, **VIOLATED**, **UNKNOWN**. **Definition of done:** the repo's single check command passes, output shown. Not "should pass", not a subset. No check command: propose `setup-guardrails`. **Check once per edit:** cheapest decisive check first, then affected tests; the full check after the last edit, including review fixes. Unchanged code needs no re-run or benchmark unless asked; hard bugs and risk domains are exempt.
+The repo's single check command passes and you show its result. Say what you did not verify. If a repo has no check command, suggest `setup-guardrails`.

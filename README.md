@@ -1,87 +1,86 @@
 # Agentic Engineering
 
-Minimal, vendor-neutral agent setup. Principle:
+A small agent setup: one policy file, three commands for everyday work, and two skills of its own. Principle:
 
 > **Agents may do the work, but the engineer retains ownership of the mental model.**
 
 ## Install
 
-```bash
-npx github:razvantomegea/agentic-engineering
-```
-
-Interactive choice: **user-level** (`~/.agents/skills` + `~/.agents/AGENTS.md`) or **this repo** (`AGENTS.md` + `.agents/skills`), or both.
+**1. Policy and local skills, from this repo**
 
 ```bash
-npx github:razvantomegea/agentic-engineering --user
-npx github:razvantomegea/agentic-engineering --repo .
-npx github:razvantomegea/agentic-engineering --user --repo .
-npx github:razvantomegea/agentic-engineering --repo . --with-extras
 npx github:razvantomegea/agentic-engineering --user --compat
 ```
 
-| Flag | Effect |
-|------|--------|
-| `--user` | Skills → `~/.agents/skills`; policy → `~/.agents/AGENTS.md` (+ `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`; `~/.claude/CLAUDE.md` imports it) |
-| `--repo <path>` | Core skills → `<path>/.agents/skills`; policy → `<path>/AGENTS.md` |
-| `--with-extras` | Also install optional skills into `--repo` (always included for `--user`) |
-| `--compat` | Mirror skills for Claude Code (`.claude/skills`), Antigravity (`~/.gemini/config/skills`), and Cursor Cloud (`~/.cursor/skills`); generate Gemini CLI `/` commands (`.gemini/commands/*.toml`) and repo `GEMINI.md` |
+This also deletes the skills this repo used to ship, including any edits you made to those copies. Skills from other authors are kept, even if they share a name.
 
-**Why `.agents` by default?** Cursor, Codex, Gemini CLI (`SkillManager`), and workspace Antigravity load `.agents/skills` / `~/.agents/skills`. Claude Code needs `.claude/skills`, Cursor Cloud syncs `~/.cursor/skills`, Antigravity global discovery reads `~/.gemini/config/skills`, and Gemini CLI's `/` menu reads `.gemini/commands/*.toml`. Use `--compat` when you need those.
-
-Local clone (after editing skills):
+**2. Everyday skills, downloaded from [mattpocock/skills](https://github.com/mattpocock/skills)**
 
 ```bash
-node bin/install.mjs --user
-# or
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-user-skills.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-user-skills.ps1 -Compat
+npx skills@latest add mattpocock/skills --global --skill grill-with-docs grilling domain-modeling implement tdd codebase-design code-review diagnosing-bugs
 ```
 
-## Always-on
+Pick your agents when it asks. Do not also install his Claude Code plugin: it adds all 27 of his skills and duplicates these. Update later with `npx skills@latest update --global`.
 
-`AGENTS.md` is the permanent policy and the only home for the hard rules, request triage, workflow, phase boundary, evidence labels and definition of done. Keep it short. Product facts stay in each repo's README and `docs/`: durable specs and PRDs hold behavior and decisions, not code comments or finished plans. Plans in `docs/plans/` carry execution detail, end by distilling their lasting ideas into `docs/`, and are deleted once review passes.
+## Which skill when
 
-Two contracts back it, both in `implement-change` and cited by number in reviews: [SIMPLICITY.md](.agents/skills/implement-change/SIMPLICITY.md) for the shape of code, and [INTEGRITY.md](.agents/skills/implement-change/INTEGRITY.md) for forbidden shortcuts. Correct beats small and fast: when the right path is blocked or costlier, the agent stops and asks.
+| Situation | What you type |
+|---|---|
+| Small or clear change | Nothing, just ask |
+| Open decisions, or hard to undo | `/grill-with-docs`, then `/implement` |
+| Hard bug | `/diagnosing-bugs` |
+| Risky change: auth, payments, security, migrations, data loss, infra | The second row, then `/engineering-handoff` |
+| New product repo without automated checks | `/setup-guardrails`, once |
 
-## Workflow
+You type these commands. The other downloaded skills are called for you:
 
-```text
-L0 trivial        implement → check
-L1 normal         inline plan (≤10 lines) → build (small tested slices) → check → review if risky
-L2 significant    plan-change (rounds + SHORT plan) → self-check → accept → implement-change
-                  → distill to docs/ → check → review-change (fresh context) → fix → delete plan
-                  → handoff only for risk domains
-L3 architectural  as L2 + full plan template + plan review + ADR + handoff always
-Any failure       diagnose-bug
-Session went wrong → retro
-```
+| Skill | Source | Called by |
+|---|---|---|
+| `grill-with-docs` | download | you |
+| `grilling`, `domain-modeling` | download | `grill-with-docs` |
+| `implement` | download | you |
+| `tdd`, `code-review` | download | `implement` |
+| `codebase-design` | download | `tdd` |
+| `diagnosing-bugs` | download | you, or the agent |
+| `engineering-handoff` | this repo | you, or the agent for risky changes |
+| `setup-guardrails` | this repo | you |
 
-Done means the product repo's single check command passes. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++, cross-language boundaries) into a product repo.
+`/implement` commits its work to the current branch, so create a branch first. `code-review` compares the change with the original request, so keep the request in an issue or `docs/specs/<slug>.md`.
 
-## Skills
+For work that spans several sessions, his [/to-spec and /to-tickets](https://github.com/mattpocock/skills#reference) fit between grilling and implementing. Add them only when you need them.
 
-Canonical source: `.agents/skills/`.
+## Code review
 
-| Skill | Tier | Use |
-|-------|------|-----|
-| `engineering-copilot` | core | Unsure what's next; routes |
-| `explore-system` | core | Map unfamiliar code; no edits |
-| `plan-change` | core | Question rounds + short (L2) or full (L3) plan |
-| `implement-change` | core | Build the accepted plan in small tested slices |
-| `guided-implementation` | core | Human writes the code; agent guides |
-| `diagnose-bug` | core | Feedback loop → hypotheses → root-cause fix |
-| `review-change` | core | Plan readiness or diff review, two axes |
-| `engineering-handoff` | core | Teach + quiz for ownership |
-| `ship-change` | core | Sequence L2/L3 to merge |
-| `audit-agent-setup` | core | Slim a repo's agent config |
-| `retro` | core | User-invoked session retrospective |
-| `setup-guardrails` | core | User-invoked hooks, CI and lint for a product repo |
-| `caveman` | core | Terse chat voice for routine progress; full prose for questions, risks and artifacts |
-| `architecture-picture` | extra | HTML architecture page for large changes |
-| `frontend-interview-drill` | extra | Interview practice |
-| `frontend-manual-practice` | extra | Deliberate practice; human writes |
-| `tutor-me` | extra | Explain only; user runs everything |
+| Situation | Use |
+|---|---|
+| Small change | Nothing extra, or "review this diff for bugs" |
+| Built with `/implement` | Nothing: it runs `code-review` at the end |
+| Built without it, or someone else's branch | `/code-review main`, plus the issue or spec path |
+| Risky change | `/code-review main`, then the prompt below in a fresh session |
+
+`code-review` checks the repo's standards and the spec; it is not a dedicated bug hunt. For risky changes, add:
+
+> Review the changes on this branch against main. The original request is: \<paste it>. Look only for real bugs and unmet requirements. Try to break it with realistic inputs, and reproduce each problem before reporting it. Ignore style. Don't change any code.
+
+Paste the original request, not the plan: a review against the plan cannot catch a mistake in the plan.
+
+Claude Code has a built-in command with the same name. The downloaded skill's report has "Standards" and "Spec" sections.
+
+## Policy
+
+[AGENTS.md](AGENTS.md) is always loaded and holds the workflow, the hard rules and the definition of done. Product facts stay in each repo's README and `docs/`. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++).
+
+Why so few skills: see the [decision](docs/decisions/2026-12-23-minimal-skill-set.md) and the [benchmark](docs/benchmarks/2026-12-23-agent-smith.md) behind it.
+
+## Installer options
+
+| Flag | Effect |
+|------|--------|
+| `--user` | Local skills → `~/.agents/skills`; policy → `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`; `~/.claude/CLAUDE.md` imports it |
+| `--repo <path>` | Local skills → `<path>/.agents/skills`; policy → `<path>/AGENTS.md` |
+| `--compat` | Also copy the local skills for Claude Code, Cursor and Antigravity, and write Gemini CLI commands |
+
+For a `--repo` install, run the download command inside that repo without `--global`. From a local clone, use `node bin/install.mjs --user --compat`.
 
 ## Optional: model choice
 
@@ -103,11 +102,10 @@ Checked 2026-12-22. These stay here because skills are vendor-neutral.
 
 **Claude Code** ([Opus 5.6 guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/))
 - Say up front when a quick first pass is enough; Opus 5.6 runs more checks by default.
-- Claude Code can add its own "short plan in a sidebar" instruction to a prompt (seen in 2.1.355), which competes with `plan-change`. The policy overrides its length and process; if a plan still comes back as a summary, type `/plan-change`.
 - Run `/doctor prompt-audit` to find old writing rules that make replies hard to read.
 
 **Codex** ([best practices](https://learn.chatgpt.com/guides/best-practices), [skills](https://learn.chatgpt.com/docs/build-skills), [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md))
-- Since CLI 0.176.0 the initial skill list omits descriptions, so skills may not trigger on their own. Name the skill (`$plan-change`), or set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` and restart.
+- Since CLI 0.176.0 the initial skill list omits descriptions, so skills may not trigger on their own. Name the skill (`$implement`), or set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml` and restart.
 - Combined `AGENTS.md` content is cut off at 32 KiB by default (`project_doc_max_bytes`).
 
 **Gemini and Antigravity** ([prompting](https://aistudio.google.com/docs/prompting-strategies), [thinking](https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking/prompting-guide), [skills](https://antigravity.google/docs/skills))
@@ -117,4 +115,4 @@ Checked 2026-12-22. These stay here because skills are vendor-neutral.
 
 ## Credits
 
-Several ideas and skills are adapted from mattpocock/skills (MIT) and JuliusBrussee/caveman (Apache-2.0 / MIT). See [CREDITS.md](CREDITS.md).
+The everyday skills are [mattpocock/skills](https://github.com/mattpocock/skills) (MIT), downloaded from the source and not copied here. See [CREDITS.md](CREDITS.md).
