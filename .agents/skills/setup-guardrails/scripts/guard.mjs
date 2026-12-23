@@ -669,6 +669,8 @@ const SCRIPT_LONG_ARG = new Set([
   '--log-in', '--log-out', '--log-io', '--log-timing', '--timing', '--logging-format',
   '--command', '--echo', '--output-limit',
 ]);
+const CHOOM_LONG_ARG = new Set(['--adjust', '--pid']);
+const WATCH_LONG_ARG = new Set(['--interval', '--equexit']);
 
 function optionName(token) {
   const eq = token.indexOf('=');
@@ -781,6 +783,51 @@ function unwrapUtilLinux(tokens, start, cmd, cwd, nested) {
     skipFlags(SCRIPT_LONG_ARG, 'IOTBtcE', (name, value) => {
       if (name === '--command' || name === '-c') commandString = value;
     });
+  } else if (cmd === 'choom') {
+    skipFlags(CHOOM_LONG_ARG, 'np', (name) => {
+      if (name === '--pid' || name === '-p') pidMode = true;
+    });
+    if (tokens[i] === '--') i += 1;
+  } else if (cmd === 'watch') {
+    let execMode = false;
+    while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+      const opt = tokens[i];
+      i += 1;
+      if (opt === '--') break;
+      if (opt.startsWith('--')) {
+        const name = optionName(opt);
+        if (name === '--exec') execMode = true;
+        if (WATCH_LONG_ARG.has(name) && !opt.includes('=')) i += 1;
+        continue;
+      }
+      for (let j = 1; j < opt.length; j += 1) {
+        const ch = opt[j];
+        if (ch === 'x') execMode = true;
+        if (ch === 'n' || ch === 'q') {
+          if (j + 1 === opt.length && i < tokens.length) i += 1;
+          break;
+        }
+      }
+    }
+    const rest = tokens.slice(i);
+    if (!execMode && rest.length) {
+      commandString = rest.length === 1 ? rest[0] : joinCommandTokens(rest);
+    }
+  } else if (cmd === 'capsh') {
+    let shell = 'bash';
+    while (i < tokens.length) {
+      const opt = tokens[i];
+      if (opt === '--' || opt === '-+') {
+        const rest = tokens.slice(i + 1);
+        if (rest.length) commandString = joinCommandTokens([shell, ...rest]);
+        break;
+      }
+      if (opt.startsWith('--shell=')) {
+        const named = executableName(opt.slice('--shell='.length));
+        if (named) shell = named;
+      }
+      i += 1;
+    }
   } else {
     return null;
   }
@@ -812,8 +859,8 @@ const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
-// taskset, prlimit, setpriv, setarch, unshare, script) so downstream checks see
-// the underlying executable and effective working directory.
+// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
+// checks see the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
