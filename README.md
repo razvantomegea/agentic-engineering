@@ -136,7 +136,7 @@ Once you agree with the list, have the agent fix the valid ones, run the full ch
 
 [AGENTS.md](AGENTS.md) is always loaded and holds the workflow, the hard rules and the definition of done. Product facts stay in each repo's README and `docs/`. Mechanical rules are enforced, not written: `setup-guardrails` installs an agent hook, git hooks, CI and language packs (TypeScript, Python, Rust, C++).
 
-Why so few skills: see the [decision](docs/decisions/2026-12-23-minimal-skill-set.md) and the [benchmark](docs/benchmarks/2026-12-23-agent-smith.md) behind it.
+Why so few skills: in a side-by-side benchmark on a real game feature, 17 mandatory skills took longer, cost more, and added plan-drift bugs compared to one plain prompt—so everyday workflow uses upstream [mattpocock/skills](https://github.com/mattpocock/skills) only when needed, and this repo keeps only policy, guardrails, and handoff.
 
 ## Installer options
 

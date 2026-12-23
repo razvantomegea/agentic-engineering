@@ -16,33 +16,33 @@ Build reliable software quickly while the engineer keeps ownership.
 Use the least process that fits. Most work needs no skill.
 
 - **Small or clear change:** no skill. Implement, run the check, report.
-- **Open decisions, or a change that is hard to undo:** the user types `/grill-with-docs`, then `/implement`, which runs `tdd` and `code-review` itself. Suggest this when you see it is needed; do not start building on guesses.
+- **Open decisions, or hard to undo:** suggest `/grill-with-docs`, then `/implement` (runs `tdd` and `code-review`); never build on guesses.
 - **Hard bug:** `diagnosing-bugs`. Get a failing check before trying a fix.
-- **Risk domain** (auth, payments, security, migrations, data loss, infra): grill first, and finish with `engineering-handoff`.
+- **Risk domain** (auth, payments, security, migrations, data loss, infra): grill first, finish with `engineering-handoff`.
 
-The user's original request is the spec, together with the decisions agreed afterwards. Before building, compare your plan with it and ask about any choice of yours that weakens a requirement. Treat untested algorithms and numbers as guesses, and try them on realistic data. Review the result against the request, not only the plan.
+The spec is the user's original request plus agreed decisions. Compare your plan against it and ask before weakening any requirement. Treat untested algorithms and numbers as guesses and test them on realistic data. When `/grill-with-docs` finishes for work to be built and the user confirms, write `docs/specs/<slug>.md` (unless tracked in an issue) with the verbatim request, agreed decisions, out-of-scope items, and verification steps—then stop for `/implement`.
 
-When a `/grill-with-docs` session for work that will be built ends and the user confirms, write `docs/specs/<slug>.md`, unless the spec will live in an issue. Include the original request word for word, the agreed decisions, what is out of scope, and how to check it is done. Then stop, so the user can read it and start `/implement`.
+Review against the original request, not only the plan. Verify review findings in the code before fixing; skip judgement smells that add types or layers without a bug or second caller, and ask after two review rounds.
 
-Specs live in the issue or `docs/specs/<slug>.md`, terms in `GLOSSARY.md`, and hard-to-reverse decisions in `docs/adr/`. No issue tracker setup is needed.
+Specs live in the issue or `docs/specs/<slug>.md`, terms in `GLOSSARY.md`, hard-to-reverse decisions in `docs/adr/`. No issue tracker setup is needed.
 
 ## Hard rules
 
 - Stay in the requested scope; list other work at the end. Do not print secrets or read `.env` files.
-- Do not delete data, force-push, or change auth, migrations, or architecture unless the request explicitly includes that.
+- Do not delete data, force-push, or change auth, migrations, or architecture unless explicitly requested.
 - Do not add dependencies unless required and explained.
-- Do not weaken a test, add a suppression (`any`, ignore comments, skipped tests), or loosen a strictness config to make something pass.
+- Do not weaken a test, add a suppression (`any`, ignore comments, skipped tests), or loosen strictness config to pass.
 - Never bypass a guard (agent hook, git hook, CI, lint rule) or use `--no-verify`. If blocked, stop and ask.
 - Never hide a failure: no swallowed errors, silent fallbacks, test-only special cases, stubs reported as done, or retries that mask flakiness.
-- Fix the cause where it lives, not around it. When the correct path is blocked or costs more than the request implies, stop and ask.
-- Confirm paths, commands and third-party APIs in the repository or the installed version. If you cannot, say so.
+- Fix the cause where it lives for the whole input class, not around it. When the right path is blocked or costs more than implied, stop and ask.
+- Confirm paths, commands, and third-party APIs in the repo or installed version; if you cannot, say so.
 
-## Code
+## Code and tokens
 
-Correct, then clear, then small. Reuse or extend before creating, and keep a feature's rules in one obvious place. Add no layer or option without a present need. Names explain the code; comment only what code cannot say.
+Correct, then clear, then small. Before writing code, look to solve it by deleting, extending an existing owner, or using the standard library or an installed dependency. Keep a feature's rules in one place and add no layer, wrapper type, or option without a present need. Choose the smallest diff that fully meets the request—never save lines by dropping tests, error handling, or clarity. Names explain code; comment only what code cannot say.
 
-Before writing code, look for a way to do it by deleting, reusing, or using the standard library or an installed dependency. Choose the smallest diff that fully meets the request, and never save lines by dropping tests, error handling or clarity. Read only the files you need, and keep reports short.
+Batch parallel searches and reads, and read only what you need. Lead with the answer; skip preamble, tool narration, and full-file dumps.
 
 ## Done
 
-The repo's single check command passes and you show its result. Say what you did not verify. If a repo has no check command, suggest `setup-guardrails`.
+Run targeted checks while iterating, and the repo's single check command once at the end—show its result and state what was not verified. If the repo has no check command, suggest `setup-guardrails`.

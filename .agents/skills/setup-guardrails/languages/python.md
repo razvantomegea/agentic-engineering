@@ -4,7 +4,7 @@ Verify rule codes and options against the installed tool versions.
 
 ## Config
 
-- ruff for lint and format, configured in `pyproject.toml` (`[tool.ruff]`).
+- ruff for lint and format in `pyproject.toml` (`[tool.ruff]`), enabling unused-code, bugbear, blind/swallowed-exception, and commented-out-code checks (`F`, `E`, `B`, `BLE` or `S110`, `ERA`, `PGH`).
 - `mypy --strict` or pyright `strict` on new and changed modules (per-module overrides for legacy; record them in `docs/guardrails.md`).
 - pytest.
 - Pin the interpreter in `.python-version`; use uv only if the repo already does.

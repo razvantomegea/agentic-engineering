@@ -6,12 +6,12 @@ Verify every rule name and option against the installed linter and TypeScript ve
 
 - `tsconfig`: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters` (or the linter equivalent). `verbatimModuleSyntax` where the module setup supports it. `exactOptionalPropertyTypes` is opt-in.
 - Lint (`typescript-eslint`, `oxlint --type-aware`, hybrid `oxlint && eslint`, or `biome` — existing tools win):
-  - `@typescript-eslint/no-explicit-any`.
+  - `@typescript-eslint/no-explicit-any` and `no-empty` (no silent empty `catch {}`).
   - `@typescript-eslint/no-floating-promises` — needs type-aware linting (`parserOptions.projectService` or `project`); confirm the installed version supports it.
   - `@typescript-eslint/ban-ts-comment` with `ts-expect-error: allow-with-description`, `ts-ignore: true`, `ts-nocheck: true`.
   - No `as unknown as` (`no-restricted-syntax` on a `TSAsExpression` whose expression is `as unknown`).
   - No `process.env` outside one validated env module (`no-restricted-properties` with an override for that file; validate with a Standard Schema validator like Zod/Valibot/ArkType or the repo's validator).
-- Boundaries via the repo's tool (`fallow`, `dependency-cruiser`, `eslint-plugin-boundaries`, or Nx `@nx/enforce-module-boundaries` tags): cross-feature imports only through the feature's public `index.ts`; shared UI primitives cannot import the data layer; no import cycles.
+- Boundaries and dead code via the repo's tool (`fallow`, `knip`, `dependency-cruiser`, `eslint-plugin-boundaries`, or Nx `@nx/enforce-module-boundaries` tags): flag unused files/exports, restrict cross-feature imports to the feature's public `index.ts`, block shared UI primitives from importing the data layer, and forbid import cycles.
 
 ## Forbidden silencing
 
