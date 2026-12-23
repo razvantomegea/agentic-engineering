@@ -935,6 +935,26 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
     'script -c "git checkout -- ."': 'git-checkout-all',
     'ionice cat .env': 'print-env',
     'sudo ionice rm -rf src': 'recursive-delete',
+    'choom -n 0 -- rm -rf src': 'recursive-delete',
+    'choom -n 0 rm -rf src': 'recursive-delete',
+    'choom --adjust 0 -- rm -rf src': 'recursive-delete',
+    'choom --adjust=0 rm -rf src': 'recursive-delete',
+    'choom -n0 rm -rf src': 'recursive-delete',
+    'watch rm -rf src': 'recursive-delete',
+    'watch -n 1 rm -rf src': 'recursive-delete',
+    'watch -- rm -rf src': 'recursive-delete',
+    "watch 'rm -rf src'": 'recursive-delete',
+    'watch -x rm -rf src': 'recursive-delete',
+    'watch -n1 -x rm -rf src': 'recursive-delete',
+    "capsh -- -c 'rm -rf src'": 'recursive-delete',
+    "capsh -+ -c 'rm -rf src'": 'recursive-delete',
+    "capsh --shell=/bin/bash -- -c 'rm -rf src'": 'recursive-delete',
+    'choom -n 0 -- git checkout .': 'git-checkout-all',
+    "capsh -- -c 'git checkout -- .'": 'git-checkout-all',
+    'choom -n 0 -- cat .env': 'print-env',
+    'watch cat .env': 'print-env',
+    "watch 'cat .env'": 'print-env',
+    "capsh -- -c 'cat .env'": 'print-env',
   };
   for (const [command, expected] of Object.entries(blocked)) {
     assert.equal(rule(bash(command)), expected, command);
@@ -955,6 +975,15 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
     'linux64 git status',
     'script -c "git status"',
     'unshare --user --wd /tmp rm -rf /tmp/scratch',
+    'choom -p 1',
+    'choom -n 0 -p 1',
+    'choom -n 0 -- rm -rf node_modules',
+    'watch -n 1 git status',
+    'watch -d ls',
+    'watch -x git status',
+    'capsh --print',
+    'capsh --current',
+    "capsh -- -c 'git status'",
   ]) {
     assert.equal(bash(command), null, command);
   }
