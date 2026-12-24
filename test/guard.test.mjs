@@ -926,6 +926,13 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
     'linux32 rm -rf src': 'recursive-delete',
     'unshare --user rm -rf src': 'recursive-delete',
     'unshare -r rm -rf src': 'recursive-delete',
+    'nsenter -t 1 rm -rf src': 'recursive-delete',
+    'nsenter --target 1 -- rm -rf src': 'recursive-delete',
+    'nsenter -t1 -F -e rm -rf src': 'recursive-delete',
+    'nsenter --target=1 --wd=. rm -rf src': 'recursive-delete',
+    'nsenter -t 1 -w. rm -rf src': 'recursive-delete',
+    'nsenter -t 1 -w rm -rf src': 'recursive-delete',
+    'sudo nsenter -t 1 rm -rf src': 'recursive-delete',
     'script -c "rm -rf src"': 'recursive-delete',
     'script -q -c "rm -rf src" /dev/null': 'recursive-delete',
     'script -qfc "rm -rf src" /dev/null': 'recursive-delete',
@@ -934,6 +941,8 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
     'flock . git checkout .': 'git-checkout-all',
     'script -c "git checkout -- ."': 'git-checkout-all',
     'ionice cat .env': 'print-env',
+    'nsenter -t 1 cat .env': 'print-env',
+    'nsenter -t 1 git checkout .': 'git-checkout-all',
     'sudo ionice rm -rf src': 'recursive-delete',
     'choom -n 0 -- rm -rf src': 'recursive-delete',
     'choom -n 0 rm -rf src': 'recursive-delete',
@@ -963,6 +972,14 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
     rule(bash('unshare --user --wd /work/app rm -rf src', posixRoot, '/tmp/agent')),
     'recursive-delete',
   );
+  assert.equal(
+    rule(bash('nsenter -t 1 --wd=/work/app rm -rf src', posixRoot, '/tmp/agent')),
+    'recursive-delete',
+  );
+  assert.equal(
+    rule(bash('nsenter -t 1 --wdns=/work/app rm -rf src', posixRoot, '/tmp/agent')),
+    'recursive-delete',
+  );
 
   for (const command of [
     'flock . git status',
@@ -975,6 +992,9 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
     'linux64 git status',
     'script -c "git status"',
     'unshare --user --wd /tmp rm -rf /tmp/scratch',
+    'nsenter -t 1 git status',
+    'nsenter --target 1 rm -rf node_modules',
+    'nsenter -t 1 --wd=/tmp rm -rf /tmp/scratch',
     'choom -p 1',
     'choom -n 0 -p 1',
     'choom -n 0 -- rm -rf node_modules',
