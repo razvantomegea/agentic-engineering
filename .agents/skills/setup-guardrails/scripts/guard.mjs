@@ -665,6 +665,14 @@ const UNSHARE_LONG_ARG = new Set([
   '--map-user', '--map-group', '--map-users', '--map-groups', '--propagation', '--setgroups',
   '--root', '--wd', '--setuid', '--setgid', '--monotonic',
 ]);
+// nsenter optional values must be attached (`--wd=.`, `-w.`); a separate token
+// is the program. `--target`, `--setuid`, `--setgid` and `--wdns` take a value.
+const NSENTER_LONG_REQUIRED = new Set(['--target', '--setuid', '--setgid', '--wdns']);
+const NSENTER_LONG_OPTIONAL = new Set([
+  '--mount', '--uts', '--ipc', '--net', '--pid', '--cgroup', '--user', '--time', '--root', '--wd',
+]);
+const NSENTER_SHORT_REQUIRED = 'tSGW';
+const NSENTER_SHORT_OPTIONAL = 'muinpCUTrw';
 const SCRIPT_LONG_ARG = new Set([
   '--log-in', '--log-out', '--log-io', '--log-timing', '--timing', '--logging-format',
   '--command', '--echo', '--output-limit',
@@ -779,6 +787,45 @@ function unwrapUtilLinux(tokens, start, cmd, cwd, nested) {
         cwd = advanceCwd(cwd, value);
       }
     });
+  } else if (cmd === 'nsenter') {
+    const moveIfDir = (name, value) => {
+      if ((name === '--wd' || name === '-w' || name === '--wdns' || name === '-W' || name === '--root' || name === '-r') && value) {
+        cwd = advanceCwd(cwd, value);
+      }
+    };
+    while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+      const opt = tokens[i];
+      i += 1;
+      if (opt === '--') break;
+      if (opt.startsWith('--')) {
+        const name = optionName(opt);
+        if (NSENTER_LONG_REQUIRED.has(name) || NSENTER_LONG_OPTIONAL.has(name)) {
+          const attached = opt.includes('=');
+          if (attached || NSENTER_LONG_REQUIRED.has(name)) {
+            const taken = takeOptionValue(tokens, i, opt);
+            i = taken.next;
+            moveIfDir(name, taken.value);
+          }
+        }
+        continue;
+      }
+      for (let j = 1; j < opt.length; j += 1) {
+        const ch = opt[j];
+        const required = NSENTER_SHORT_REQUIRED.includes(ch);
+        const optional = NSENTER_SHORT_OPTIONAL.includes(ch);
+        if (!required && !optional) continue;
+        let value;
+        if (j + 1 < opt.length) {
+          value = opt.slice(j + 1).replace(/^=/, '');
+          j = opt.length;
+        } else if (required && i < tokens.length) {
+          value = tokens[i];
+          i += 1;
+        }
+        moveIfDir(`-${ch}`, value);
+        break;
+      }
+    }
   } else if (cmd === 'script') {
     skipFlags(SCRIPT_LONG_ARG, 'IOTBtcE', (name, value) => {
       if (name === '--command' || name === '-c') commandString = value;
@@ -859,7 +906,7 @@ const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
-// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
+// taskset, prlimit, setpriv, setarch, unshare, nsenter, script, choom, watch, capsh) so downstream
 // checks see the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
