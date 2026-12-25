@@ -316,7 +316,7 @@ function checkoutIndexDiscards(git, root) {
 // Forms the config regexes miss: quotes (the tokenizer already removed them),
 // `src/../.`, pathspec magic, globs, option prefixes, and `switch`/`checkout -f`.
 function gitWorktreeDiscard(git, { incompleteContinuation = false, root } = {}) {
-  if (!git) return null;
+  if (!git?.args?.length) return null;
   const { args } = git;
   const sub = args[0].toLowerCase();
   const { shorts, longs, beforeSep, afterSep, hasSep, dynamicOperand } = parseGitSubArgs(args, git.dynamic);
@@ -844,9 +844,20 @@ const SHELL_KEYWORDS = new Set([
   'while', 'until', 'do', 'done', 'esac', 'coproc',
 ]);
 
-function skipCommandPrefix(tokens, i) {
+// Git and friends run these env values as shell commands (`PAGER='rm -rf src'`).
+const GIT_EXEC_ENV = new Set([
+  'GIT_PAGER', 'PAGER', 'GIT_EDITOR', 'EDITOR', 'VISUAL',
+  'GIT_SEQUENCE_EDITOR', 'GIT_EXTERNAL_DIFF', 'GIT_SSH_COMMAND', 'GIT_SSH',
+  'GIT_ASKPASS', 'SSH_ASKPASS',
+]);
+
+function skipCommandPrefix(tokens, i, nested = null, cwd = '') {
   while (i < tokens.length) {
-    if (SHELL_KEYWORDS.has(tokens[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) {
+    const assign = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(tokens[i]);
+    if (SHELL_KEYWORDS.has(tokens[i]) || assign) {
+      if (nested && assign && GIT_EXEC_ENV.has(assign[1].toUpperCase()) && assign[2]) {
+        nested.push({ command: assign[2], cwd });
+      }
       i += 1;
       continue;
     }
@@ -859,7 +870,7 @@ const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
-// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
+// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh, sg) so downstream
 // checks see the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
@@ -867,7 +878,7 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
   const nested = [];
   let i = 0;
   while (i < tokens.length) {
-    i = skipCommandPrefix(tokens, i);
+    i = skipCommandPrefix(tokens, i, nested, cwd);
     if (i >= tokens.length) break;
     if (SHELL_WORD_KEYWORDS.has(tokens[i])) return { tokens: [], dynamic: [], cwd, nested };
     const cmd = executableName(tokens[i]);
@@ -945,6 +956,19 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
         }
       }
       i = j;
+      continue;
+    }
+    // `sg group [[-c] command]` runs command in a new shell under that group.
+    if (cmd === 'sg') {
+      i += 1;
+      if (tokens[i] === '-') i += 1;
+      if (i < tokens.length && tokens[i] !== '-c') i += 1; // group
+      if (tokens[i] === '-c') i += 1;
+      if (i >= tokens.length) return { tokens: [], dynamic: [], cwd, nested };
+      if (tokens.length === i + 1) {
+        nested.push({ command: tokens[i], cwd });
+        return { tokens: [], dynamic: [], cwd, nested };
+      }
       continue;
     }
     if (Object.hasOwn(WRAPPER_ARG_FLAGS, cmd)) {
@@ -1152,12 +1176,47 @@ function rememberAlias(aliases, assignment) {
   if (name) aliases.set(name, assignment.slice(eq + 1));
 }
 
+// Git runs these `-c` values through the shell. `core.fsmonitor=true` is the
+// built-in daemon, not a command. Credential helpers run a command only after `!`.
+function gitConfigExecCommand(assignment) {
+  const eq = assignment.indexOf('=');
+  if (eq <= 0) return null;
+  const key = assignment.slice(0, eq).toLowerCase();
+  let value = assignment.slice(eq + 1);
+  if (!value) return null;
+  if (key === 'core.fsmonitor' && /^(?:true|false|yes|no|on|off|0|1)$/i.test(value)) return null;
+  const helper = key === 'credential.helper' || /^credential\..+\.helper$/.test(key);
+  const commandKey =
+    helper ||
+    key === 'core.pager' ||
+    key === 'core.editor' ||
+    key === 'core.fsmonitor' ||
+    key === 'core.sshcommand' ||
+    key === 'core.askpass' ||
+    key === 'core.gitproxy' ||
+    key === 'core.alternaterefscommand' ||
+    key === 'sequence.editor' ||
+    key === 'diff.external' ||
+    key === 'gpg.program' ||
+    key.startsWith('pager.') ||
+    /^filter\..+\.(?:clean|smudge|process)$/.test(key) ||
+    /^diff\..+\.(?:command|textconv)$/.test(key) ||
+    /^merge\..+\.driver$/.test(key);
+  if (!commandKey) return null;
+  if (helper) {
+    if (!value.startsWith('!')) return null;
+    value = value.slice(1);
+  }
+  return value || null;
+}
+
 function gitInvocation(tokens, startCwd, dynamic = null) {
   if (executableName(tokens[0]) !== 'git') return null;
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
   let workTree = null;
   const aliases = new Map();
+  const execCommands = [];
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith('-')) {
     const opt = tokens[i];
@@ -1174,15 +1233,55 @@ function gitInvocation(tokens, startCwd, dynamic = null) {
       const val = eq === -1 ? tokens[i++] : opt.slice(eq + 1);
       if (name === '-C') cwd = advanceCwd(cwd, val);
       else if (name === '--work-tree') workTree = advanceCwd(cwd, val);
-      else if (name === '-c') rememberAlias(aliases, val);
+      else if (name === '-c') {
+        rememberAlias(aliases, val);
+        const executed = gitConfigExecCommand(val);
+        if (executed) execCommands.push(executed);
+      }
     }
   }
-  if (i >= tokens.length) return null;
+  if (i >= tokens.length) return execCommands.length ? { args: [], dynamic: [], cwd, aliases, execCommands } : null;
   if (workTree !== null) {
     if (/[$~`%]/.test(cwd) || /[$~`%]/.test(workTree)) cwd = '$';
     else if (!isInside(normalize(cwd), workTree)) cwd = workTree;
   }
-  return { args: tokens.slice(i), dynamic: flags.slice(i), cwd, aliases };
+  return { args: tokens.slice(i), dynamic: flags.slice(i), cwd, aliases, execCommands };
+}
+
+// `git rebase --exec cmd` / `-x cmd` and `git bisect run cmd` execute cmd.
+function gitSubcommandExec(git) {
+  if (!git) return [];
+  const commands = [...(git.execCommands || [])];
+  if (!git.args?.length) return commands;
+  const sub = git.args[0].toLowerCase();
+  if (sub === 'rebase') {
+    for (let i = 1; i < git.args.length; i += 1) {
+      const arg = git.args[i];
+      if (arg === '--') break;
+      if (arg === '-x') {
+        if (git.args[i + 1]) commands.push(git.args[++i]);
+        continue;
+      }
+      if (arg.startsWith('-x') && !arg.startsWith('--') && arg.length > 2) {
+        commands.push(arg.slice(2));
+        continue;
+      }
+      if (arg.startsWith('--')) {
+        const eq = arg.indexOf('=');
+        const name = (eq === -1 ? arg : arg.slice(0, eq)).toLowerCase();
+        if (name.length >= 4 && '--exec'.startsWith(name)) {
+          if (eq !== -1) commands.push(arg.slice(eq + 1));
+          else if (git.args[i + 1]) commands.push(git.args[++i]);
+        }
+      }
+    }
+  }
+  if (sub === 'bisect' && (git.args[1] || '').toLowerCase() === 'run') {
+    const rest = git.args.slice(2);
+    if (rest.length === 1) commands.push(rest[0]);
+    else if (rest.length > 1) commands.push(joinCommandTokens(rest));
+  }
+  return commands;
 }
 
 // `git -c alias.x='checkout .' x` runs `checkout .`. Shell aliases (`!...`)
@@ -1235,7 +1334,7 @@ function gitRmLong(name) {
 // `--no-dry-run` (`--no-d`, `--no-dry`, `--no-dry-r`) turns the dry run off.
 // `-R` is not a git rm flag. This git has no `--recursive` long option.
 function gitRmForceTargets(git) {
-  if (!git || git.args[0].toLowerCase() !== 'rm') return null;
+  if (!git?.args?.length || git.args[0].toLowerCase() !== 'rm') return null;
   const paths = [];
   let recursive = false;
   let force = false;
@@ -1284,7 +1383,7 @@ function gitRmForceTargets(git) {
 // `git submodule update -f` checks out over local edits. `deinit -f` deletes
 // the worktree. Without `-f`, git refuses when those edits exist.
 function gitSubmoduleDiscards(git) {
-  if (!git || git.args[0].toLowerCase() !== 'submodule') return false;
+  if (!git?.args?.length || git.args[0].toLowerCase() !== 'submodule') return false;
   let action = '';
   let force = false;
   for (let i = 1; i < git.args.length; i += 1) {
@@ -1304,7 +1403,7 @@ function gitSubmoduleDiscards(git) {
 // `git worktree remove -f` deletes a dirty linked worktree. Without `-f`, git
 // refuses. `--force` prefixes match; a later `--no-force` prefix clears force.
 function gitWorktreeRemoveForce(git) {
-  if (!git || git.args[0].toLowerCase() !== 'worktree') return false;
+  if (!git?.args?.length || git.args[0].toLowerCase() !== 'worktree') return false;
   let action = '';
   let force = false;
   for (let i = 1; i < git.args.length; i += 1) {
@@ -1328,7 +1427,7 @@ function gitWorktreeRemoveForce(git) {
 // `git submodule foreach` runs an arbitrary shell command at the root of each
 // submodule worktree; extract that command so checkShell inspects it directly.
 function gitSubmoduleForeach(git, root) {
-  if (!git || git.args[0].toLowerCase() !== 'submodule') return null;
+  if (!git?.args?.length || git.args[0].toLowerCase() !== 'submodule') return null;
   let i = 1;
   while (i < git.args.length && git.args[i].startsWith('-') && git.args[i] !== '--') i += 1;
   if ((git.args[i] || '').toLowerCase() !== 'foreach') return null;
@@ -1969,6 +2068,7 @@ function checkSegment(seg, producer, ctx, unjoined, depth) {
     { command: aliasCommand(git), cwd: segCwd },
     { command: trapBody(tokens), cwd: segCwd },
     shellWrapperPayload(tokens, segCwd, seg.hereString) ?? gitSubmoduleForeach(git, ctx.root),
+    ...gitSubcommandExec(git).map((command) => ({ command, cwd: segCwd })),
   ];
   for (const inner of payloads) {
     const hit = inner?.command ? nestedCheck(inner.command, inner.cwd) : null;
