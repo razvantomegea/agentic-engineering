@@ -989,6 +989,52 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
   }
 });
 
+test('sg and git command hooks cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    "sg ubuntu -c 'rm -rf src'": 'recursive-delete',
+    "sg - ubuntu -c 'rm -rf src'": 'recursive-delete',
+    "sg ubuntu 'rm -rf src'": 'recursive-delete',
+    "sg ubuntu -c 'git checkout .'": 'git-checkout-all',
+    "sg ubuntu -c 'cat .env'": 'print-env',
+    "command sg ubuntu -c 'rm -rf src'": 'recursive-delete',
+    "git -c core.fsmonitor='rm -rf src' status": 'recursive-delete',
+    "git -c core.pager='rm -rf src' log -1": 'recursive-delete',
+    "git -c core.editor='rm -rf src' commit": 'recursive-delete',
+    "git -c sequence.editor='rm -rf src' rebase -i HEAD": 'recursive-delete',
+    "git -c diff.external='rm -rf src' diff": 'recursive-delete',
+    "git -c core.sshCommand='rm -rf src' fetch": 'recursive-delete',
+    "git -c credential.helper='!rm -rf src' credential fill": 'recursive-delete',
+    "git -c filter.evil.clean='rm -rf src' add src": 'recursive-delete',
+    "git -c core.fsmonitor='cat .env' status": 'print-env',
+    "git rebase --exec 'rm -rf src' HEAD~1": 'recursive-delete',
+    "git rebase -x 'rm -rf src' HEAD~1": 'recursive-delete',
+    'git bisect run rm -rf src': 'recursive-delete',
+    "PAGER='rm -rf src' git log": 'recursive-delete',
+    "GIT_PAGER='rm -rf src' git --paginate log": 'recursive-delete',
+    "GIT_EXTERNAL_DIFF='rm -rf src' git diff": 'recursive-delete',
+    "GIT_SSH_COMMAND='rm -rf src' git fetch": 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'sg ubuntu',
+    "sg ubuntu -c 'git status'",
+    "sg ubuntu -c 'rm -rf node_modules'",
+    'git -c core.fsmonitor=true status',
+    'git -c core.fsmonitor=false status',
+    'git -c core.pager=cat log -1',
+    'git -c color.ui=false status',
+    'git -c credential.helper=cache status',
+    "git rebase --exec 'echo ok' HEAD~1",
+    'git bisect run true',
+    'PAGER=cat git log',
+    'EDITOR=vim git status',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('git worktree remove -f discards uncommitted worktree files', () => {
   for (const command of [
     'git worktree remove -f ../wt',
