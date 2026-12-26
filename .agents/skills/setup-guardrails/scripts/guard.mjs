@@ -671,6 +671,12 @@ const SCRIPT_LONG_ARG = new Set([
 ]);
 const CHOOM_LONG_ARG = new Set(['--adjust', '--pid']);
 const WATCH_LONG_ARG = new Set(['--interval', '--equexit']);
+const SU_LONG_ARG = new Set([
+  '--user', '--group', '--supp-group', '--shell', '--whitelist-environment',
+  '--command', '--session-command',
+]);
+const SU_SHORT_ARG = 'ugGswc';
+const CHROOT_LONG_ARG = new Set(['--userspec', '--groups']);
 
 function optionName(token) {
   const eq = token.indexOf('=');
@@ -837,6 +843,86 @@ function unwrapUtilLinux(tokens, start, cmd, cwd, nested) {
   return { next: i, cwd };
 }
 
+// `su` / `runuser` run `-c` through a shell, or exec the argv after the user.
+// Options may follow the username (`su ubuntu -c '…'`).
+function unwrapSuLike(tokens, start, cwd, nested) {
+  let i = start + 1;
+  let commandString = null;
+  let sawUserFlag = false;
+
+  const readOptions = () => {
+    while (i < tokens.length) {
+      const opt = tokens[i];
+      if (opt === '--') {
+        i += 1;
+        return true;
+      }
+      if (opt === '-') {
+        i += 1;
+        continue;
+      }
+      if (!opt.startsWith('-')) return false;
+      i += 1;
+      if (opt.startsWith('--')) {
+        const name = optionName(opt);
+        if (!SU_LONG_ARG.has(name)) continue;
+        const taken = takeOptionValue(tokens, i, opt);
+        i = taken.next;
+        if (name === '--user') sawUserFlag = true;
+        if (name === '--command' || name === '--session-command') commandString = taken.value;
+        continue;
+      }
+      for (let j = 1; j < opt.length; j += 1) {
+        const ch = opt[j];
+        if (ch === 'u') sawUserFlag = true;
+        if (!SU_SHORT_ARG.includes(ch)) continue;
+        let value;
+        if (j + 1 < opt.length) {
+          value = opt.slice(j + 1).replace(/^=/, '');
+          j = opt.length;
+        } else if (i < tokens.length) {
+          value = tokens[i];
+          i += 1;
+        }
+        if (ch === 'c') commandString = value;
+        break;
+      }
+    }
+    return false;
+  };
+
+  let sawSep = readOptions();
+  if (commandString) {
+    nested.push({ command: commandString, cwd });
+    return { next: tokens.length, cwd };
+  }
+  if (!sawSep && !sawUserFlag && i < tokens.length && !tokens[i].startsWith('-')) {
+    i += 1; // username
+    sawSep = readOptions();
+    if (commandString) {
+      nested.push({ command: commandString, cwd });
+      return { next: tokens.length, cwd };
+    }
+  }
+  if (!sawSep && tokens[i] === '--') i += 1;
+  return { next: i, cwd };
+}
+
+// `chroot NEWROOT COMMAND` execs COMMAND. No COMMAND starts an interactive shell.
+function unwrapChroot(tokens, start) {
+  let i = start + 1;
+  while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+    const opt = tokens[i];
+    i += 1;
+    if (opt === '--') break;
+    if (!opt.startsWith('--')) continue;
+    const name = optionName(opt);
+    if (CHROOT_LONG_ARG.has(name) && !opt.includes('=')) i += 1;
+  }
+  if (i < tokens.length) i += 1; // NEWROOT
+  return { next: i };
+}
+
 // Reserved words that precede the real command (`if`, `then`, `!`, `coproc`).
 // `for`, `case`, `select` and `function` take a word, not a command.
 const SHELL_KEYWORDS = new Set([
@@ -859,8 +945,9 @@ const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
-// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
-// checks see the underlying executable and effective working directory.
+// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh,
+// runuser, su, chroot) so downstream checks see the underlying executable and
+// effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
@@ -962,6 +1049,16 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
     if (util) {
       i = util.next;
       cwd = util.cwd;
+      continue;
+    }
+    if (cmd === 'su' || cmd === 'runuser') {
+      const su = unwrapSuLike(tokens, i, cwd, nested);
+      i = su.next;
+      cwd = su.cwd;
+      continue;
+    }
+    if (cmd === 'chroot') {
+      i = unwrapChroot(tokens, i).next;
       continue;
     }
     break;
