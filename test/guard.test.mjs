@@ -989,6 +989,55 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
   }
 });
 
+test('runuser, su, and chroot cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    'runuser -u ubuntu -- rm -rf src': 'recursive-delete',
+    'runuser -u ubuntu -- rm -rf /work/app/src': 'recursive-delete',
+    'runuser --user ubuntu -- rm -rf src': 'recursive-delete',
+    'runuser -u ubuntu -g ubuntu -- rm -rf src': 'recursive-delete',
+    "runuser -c 'rm -rf src' ubuntu": 'recursive-delete',
+    "runuser --command 'rm -rf src' ubuntu": 'recursive-delete',
+    "runuser --session-command 'rm -rf src' ubuntu": 'recursive-delete',
+    'sudo -n runuser -u ubuntu -- rm -rf src': 'recursive-delete',
+    'sudo runuser -u ubuntu -- cat .env': 'print-env',
+    'runuser -u ubuntu -- git checkout .': 'git-checkout-all',
+    "su -c 'rm -rf src'": 'recursive-delete',
+    "su -c 'rm -rf src' ubuntu": 'recursive-delete',
+    "su ubuntu -c 'rm -rf src'": 'recursive-delete',
+    "su --command 'rm -rf src' ubuntu": 'recursive-delete',
+    "su -c'rm -rf src' ubuntu": 'recursive-delete',
+    'sudo -n su -c "rm -rf src"': 'recursive-delete',
+    "sudo -n su ubuntu -c 'cat .env'": 'print-env',
+    "su -c 'git checkout .' ubuntu": 'git-checkout-all',
+    'chroot --skip-chdir / rm -rf src': 'recursive-delete',
+    'chroot / rm -rf /work/app/src': 'recursive-delete',
+    'chroot --userspec=0:0 --skip-chdir / rm -rf src': 'recursive-delete',
+    'chroot --userspec 0:0 --skip-chdir / rm -rf src': 'recursive-delete',
+    'chroot --groups=0 --skip-chdir / rm -rf src': 'recursive-delete',
+    'sudo -n chroot --skip-chdir / rm -rf src': 'recursive-delete',
+    'sudo -n chroot / cat /work/app/.env': 'print-env',
+    'chroot --skip-chdir / git checkout .': 'git-checkout-all',
+    'command runuser -u ubuntu -- rm -rf src': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'runuser -u ubuntu -- git status',
+    'runuser -u ubuntu -- rm -rf node_modules',
+    "runuser -c 'git status' ubuntu",
+    'runuser -u ubuntu',
+    "su -c 'git status' ubuntu",
+    "su -c 'rm -rf node_modules'",
+    'su ubuntu',
+    'chroot --skip-chdir / git status',
+    'chroot --skip-chdir / rm -rf node_modules',
+    'chroot /',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('git worktree remove -f discards uncommitted worktree files', () => {
   for (const command of [
     'git worktree remove -f ../wt',
