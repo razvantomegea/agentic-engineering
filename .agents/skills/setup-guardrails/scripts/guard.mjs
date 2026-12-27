@@ -837,6 +837,129 @@ function unwrapUtilLinux(tokens, start, cmd, cwd, nested) {
   return { next: i, cwd };
 }
 
+const TMUX_ALIASES = {
+  new: 'new-session',
+  neww: 'new-window',
+  splitw: 'split-window',
+  respawnp: 'respawn-pane',
+  respawnw: 'respawn-window',
+  run: 'run-shell',
+  if: 'if-shell',
+  pipep: 'pipe-pane',
+  popup: 'display-popup',
+  send: 'send-keys',
+};
+
+// Canonical names from `tmux list-commands`. Unique prefixes (`new-s`, `split-w`)
+// run the same command as the full name.
+const TMUX_COMMANDS = [
+  'attach-session', 'bind-key', 'break-pane', 'capture-pane', 'choose-buffer',
+  'choose-client', 'choose-tree', 'clear-history', 'clear-prompt-history',
+  'clock-mode', 'command-prompt', 'confirm-before', 'copy-mode', 'customize-mode',
+  'delete-buffer', 'detach-client', 'display-menu', 'display-message',
+  'display-popup', 'display-panes', 'find-window', 'has-session', 'if-shell',
+  'join-pane', 'kill-pane', 'kill-server', 'kill-session', 'kill-window',
+  'last-pane', 'last-window', 'link-window', 'list-buffers', 'list-clients',
+  'list-commands', 'list-keys', 'list-panes', 'list-sessions', 'list-windows',
+  'load-buffer', 'lock-client', 'lock-server', 'lock-session', 'move-pane',
+  'move-window', 'new-session', 'new-window', 'next-layout', 'next-window',
+  'paste-buffer', 'pipe-pane', 'previous-layout', 'previous-window',
+  'refresh-client', 'rename-session', 'rename-window', 'resize-pane',
+  'resize-window', 'respawn-pane', 'respawn-window', 'rotate-window', 'run-shell',
+  'save-buffer', 'select-layout', 'select-pane', 'select-window', 'send-keys',
+  'send-prefix', 'server-access', 'set-buffer', 'set-environment', 'set-hook',
+  'set-option', 'set-window-option', 'show-buffer', 'show-environment',
+  'show-hooks', 'show-messages', 'show-options', 'show-prompt-history',
+  'show-window-options', 'source-file', 'split-window', 'start-server',
+  'suspend-client', 'swap-pane', 'swap-window', 'switch-client', 'unbind-key',
+  'unlink-window', 'wait-for',
+];
+
+// Flags from `tmux list-commands`. `-c` is a start directory on pane commands
+// and a target client on `send-keys` / `display-popup`.
+const TMUX_SHELL = {
+  'new-session': { bool: 'AdDEPX', arg: 'ceFfnstxy', dir: 'c' },
+  'new-window': { bool: 'abdkPS', arg: 'ceFnt', dir: 'c' },
+  'split-window': { bool: 'bdefhIPvZ', arg: 'cFlt', dir: 'c' },
+  'respawn-pane': { bool: 'k', arg: 'cet', dir: 'c' },
+  'respawn-window': { bool: 'k', arg: 'cet', dir: 'c' },
+  'run-shell': { bool: 'bC', arg: 'cdt', dir: 'c', tmuxCmdFlag: 'C' },
+  'if-shell': { bool: 'bF', arg: 't', firstOnly: true, formatFlag: 'F' },
+  'pipe-pane': { bool: 'IOo', arg: 't' },
+  'display-popup': { bool: 'BCE', arg: 'bcdehsStTwxy', dir: 'd' },
+  'send-keys': { bool: 'FHKlMRX', arg: 'cNt', keys: true },
+};
+
+function tmuxCommandName(token) {
+  const name = (token || '').toLowerCase();
+  if (!name) return name;
+  if (TMUX_ALIASES[name]) return TMUX_ALIASES[name];
+  if (TMUX_COMMANDS.includes(name)) return name;
+  const hits = new Set();
+  for (const cmd of TMUX_COMMANDS) {
+    if (cmd.startsWith(name)) hits.add(cmd);
+  }
+  for (const [alias, cmd] of Object.entries(TMUX_ALIASES)) {
+    if (alias.startsWith(name)) hits.add(cmd);
+  }
+  return hits.size === 1 ? [...hits][0] : name;
+}
+
+function takeTmuxFlags(tokens, start, boolChars, argChars, onArg) {
+  let i = start;
+  const flags = new Set();
+  while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+    const opt = tokens[i];
+    i += 1;
+    if (opt === '--') break;
+    for (let j = 1; j < opt.length; j += 1) {
+      const ch = opt[j];
+      flags.add(ch);
+      if (!argChars.includes(ch)) continue;
+      let value;
+      if (j + 1 < opt.length) {
+        value = opt.slice(j + 1);
+        j = opt.length;
+      } else if (i < tokens.length) {
+        value = tokens[i];
+        i += 1;
+      }
+      onArg?.(ch, value);
+      break;
+    }
+  }
+  return { next: i, flags };
+}
+
+// tmux runs a trailing shell-command (`new-session`, `split-window`, `run-shell`,
+// `send-keys`, …) and `tmux -c shell-command` with no subcommand. Inspect those
+// strings the same way as `watch` and `script -c`.
+function unwrapTmux(tokens, start, cwd, nested) {
+  let commandCwd = cwd;
+  const global = takeTmuxFlags(tokens, start + 1, '2CDlNuVv', 'cfLST', (ch, value) => {
+    if (ch === 'c' && value) nested.push({ command: value, cwd: commandCwd });
+  });
+  let i = global.next;
+  if (i >= tokens.length) return { next: tokens.length, cwd: commandCwd };
+  const spec = TMUX_SHELL[tmuxCommandName(tokens[i])];
+  if (!spec) return { next: tokens.length, cwd: commandCwd };
+  i += 1;
+  const parsed = takeTmuxFlags(tokens, i, spec.bool, spec.arg, (ch, value) => {
+    if (spec.dir === ch && value) commandCwd = advanceCwd(commandCwd, value);
+  });
+  i = parsed.next;
+  if (spec.tmuxCmdFlag && parsed.flags.has(spec.tmuxCmdFlag)) return { next: tokens.length, cwd: commandCwd };
+  if (spec.formatFlag && parsed.flags.has(spec.formatFlag)) return { next: tokens.length, cwd: commandCwd };
+  let rest = tokens.slice(i);
+  if (spec.keys) {
+    rest = rest.filter((token) => !/^(?:Enter|Tab|Escape|Space|BSpace|IC|DC|Up|Down|Left|Right|Home|End|NPage|PPage|PageUp|PageDown|[CM]-)/i.test(token));
+  }
+  if (!rest.length) return { next: tokens.length, cwd: commandCwd };
+  const command = spec.firstOnly || rest.length === 1 ? rest[0] : rest.join(' ');
+  nested.push({ command, cwd: commandCwd });
+  return { next: tokens.length, cwd: commandCwd };
+}
+
 // Reserved words that precede the real command (`if`, `then`, `!`, `coproc`).
 // `for`, `case`, `select` and `function` take a word, not a command.
 const SHELL_KEYWORDS = new Set([
@@ -859,7 +982,7 @@ const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
-// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
+// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh, tmux) so downstream
 // checks see the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
@@ -956,6 +1079,12 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
         if (takesArg.has(opt)) i += 1;
       }
       if (cmd === 'timeout' && i < tokens.length) i += 1;
+      continue;
+    }
+    if (cmd === 'tmux') {
+      const tmux = unwrapTmux(tokens, i, cwd, nested);
+      i = tmux.next;
+      cwd = tmux.cwd;
       continue;
     }
     const util = unwrapUtilLinux(tokens, i, cmd, cwd, nested);
