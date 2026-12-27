@@ -1051,6 +1051,52 @@ test('combined shell checks keep secrets, subshells and written text apart', () 
   }
 });
 
+test('tmux cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    'tmux new-session -d "rm -rf src"': 'recursive-delete',
+    'tmux new-session -d rm -rf src': 'recursive-delete',
+    'tmux new -d "rm -rf src"': 'recursive-delete',
+    'tmux new-s -d "rm -rf src"': 'recursive-delete',
+    'tmux split-w "rm -rf src"': 'recursive-delete',
+    'tmux run-s "rm -rf src"': 'recursive-delete',
+    'tmux send-k "rm -rf src" Enter': 'recursive-delete',
+    'tmux -c "rm -rf src"': 'recursive-delete',
+    'tmux split-window "rm -rf src"': 'recursive-delete',
+    'tmux splitw "git checkout ."': 'git-checkout-all',
+    'tmux new-window "rm -rf src"': 'recursive-delete',
+    'tmux run-shell "rm -rf src"': 'recursive-delete',
+    'tmux run "cat .env"': 'print-env',
+    'tmux if-shell "rm -rf src" "display-message ok"': 'recursive-delete',
+    'tmux send-keys "rm -rf src" Enter': 'recursive-delete',
+    'tmux send-keys rm -rf src Enter': 'recursive-delete',
+    'tmux pipe-pane "rm -rf src"': 'recursive-delete',
+    'tmux display-popup "rm -rf src"': 'recursive-delete',
+    'tmux respawn-pane -k "rm -rf src"': 'recursive-delete',
+    'sudo tmux new-session -d "rm -rf src"': 'recursive-delete',
+    'tmux new-session -d "cat .env"': 'print-env',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  assert.equal(
+    rule(bash('tmux new-session -d -c /work/app rm -rf src', posixRoot, '/tmp/agent')),
+    'recursive-delete',
+  );
+  for (const command of [
+    'tmux ls',
+    'tmux kill-server',
+    'tmux new-session -d "git status"',
+    'tmux new-session -d rm -rf node_modules',
+    'tmux send-keys Enter',
+    'tmux send-keys C-c',
+    'tmux if-shell "true" "display-message ok"',
+    'tmux run-shell -C "kill-server"',
+    'tmux split-window -h',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('CLI exits 2 with the rule on stderr, 0 when allowed', () => {
   const run = (payload) =>
     spawnSync(process.execPath, [guardPath], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: posixRoot } });
