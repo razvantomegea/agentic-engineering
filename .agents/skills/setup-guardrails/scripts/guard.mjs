@@ -1325,6 +1325,141 @@ function gitWorktreeRemoveForce(git) {
   return action === 'remove' && force;
 }
 
+const ANSIBLE_LONG_ARG = new Set([
+  '--become-method', '--become-user', '--become-password-file', '--become-pass-file',
+  '--inventory', '--inventory-file', '--limit', '--poll', '--background', '--tree',
+  '--private-key', '--key-file', '--user', '--connection', '--timeout',
+  '--ssh-common-args', '--sftp-extra-args', '--scp-extra-args', '--ssh-extra-args',
+  '--connection-password-file', '--conn-pass-file', '--extra-vars', '--vault-id',
+  '--vault-password-file', '--vault-pass-file', '--forks', '--module-path',
+  '--playbook-dir', '--task-timeout', '--args', '--module-name',
+]);
+const ANSIBLE_SHORT_ARG = new Set(['i', 'l', 'P', 'B', 't', 'u', 'c', 'T', 'e', 'f', 'M', 'a', 'm']);
+const ANSIBLE_COMMAND_MODULES = new Set(['command', 'shell', 'raw', 'win_command', 'win_shell']);
+const ANSIBLE_FILE_MODULES = new Set(['file', 'win_file']);
+const ANSIBLE_COMMAND_KEYS = new Set([
+  'chdir', 'creates', 'removes', 'stdin', 'stdin_add_newline', 'strip_empty_ends',
+  'executable', 'cmd', 'argv', '_raw_params', '_uses_shell',
+]);
+
+function ansibleModuleName(name) {
+  return (name || 'command').toLowerCase().replace(/^ansible\.(?:builtin|legacy)\./, '');
+}
+
+// Ad-hoc `ansible` runs `-a` on the controller. `--list-hosts`, `--help` and
+// `--version` print and exit. `-mcommand` attaches the module name.
+function parseAnsible(tokens) {
+  if (executableName(tokens[0]) !== 'ansible') return null;
+  let moduleName = 'command';
+  let args = null;
+  let moduleDynamic = false;
+  let argsDynamic = false;
+  for (let i = 1; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (tok === '--') break;
+    if (tok === '--help' || tok === '-h' || tok === '--version' || tok === '--list-hosts') {
+      return { skip: true };
+    }
+    if (tok.startsWith('--')) {
+      const eq = tok.indexOf('=');
+      const name = eq === -1 ? tok : tok.slice(0, eq);
+      if (!ANSIBLE_LONG_ARG.has(name)) continue;
+      const val = eq === -1 ? tokens[++i] : tok.slice(eq + 1);
+      if (name === '--args') {
+        args = val;
+        argsDynamic = val == null || /[$`]/.test(val);
+      }
+      if (name === '--module-name') {
+        moduleName = val;
+        moduleDynamic = val == null || /[$`]/.test(val);
+      }
+      continue;
+    }
+    if (tok.startsWith('-') && tok.length > 1) {
+      for (let j = 1; j < tok.length; j += 1) {
+        const ch = tok[j];
+        if (ch === 'h') return { skip: true };
+        if (!ANSIBLE_SHORT_ARG.has(ch)) continue;
+        const attached = j + 1 < tok.length;
+        const val = attached ? tok.slice(j + 1) : tokens[++i];
+        if (ch === 'a') {
+          args = val;
+          argsDynamic = val == null || /[$`]/.test(val);
+        }
+        if (ch === 'm') {
+          moduleName = val;
+          moduleDynamic = val == null || /[$`]/.test(val);
+        }
+        break;
+      }
+    }
+  }
+  return { module: ansibleModuleName(moduleName), args, moduleDynamic, argsDynamic };
+}
+
+function parseAnsibleArgs(args) {
+  const trimmed = (args || '').trim();
+  if (!trimmed) return {};
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  const parsed = { _raw_params: trimmed };
+  for (const word of trimmed.split(/\s+/).filter(Boolean)) {
+    const eq = word.indexOf('=');
+    if (eq > 0) parsed[word.slice(0, eq)] = word.slice(eq + 1);
+  }
+  return parsed;
+}
+
+function ansibleCommandPayload(parsed) {
+  if (Array.isArray(parsed.argv) && parsed.argv.length) {
+    return parsed.argv.map(String).join(' ');
+  }
+  if (typeof parsed.cmd === 'string' && parsed.cmd) return parsed.cmd;
+  if (typeof parsed._raw_params === 'string' && parsed._raw_params) {
+    if (parsed._raw_params.trim().startsWith('{')) return parsed._raw_params;
+    const kept = [];
+    for (const word of parsed._raw_params.split(/\s+/).filter(Boolean)) {
+      const eq = word.indexOf('=');
+      if (eq > 0 && ANSIBLE_COMMAND_KEYS.has(word.slice(0, eq))) continue;
+      kept.push(word);
+    }
+    return kept.join(' ');
+  }
+  return '';
+}
+
+function ansibleBypass(tokens, ctx, nestedCheck) {
+  const parsed = parseAnsible(tokens);
+  if (!parsed || parsed.skip) return null;
+  if (parsed.moduleDynamic || parsed.argsDynamic) {
+    return { rule: 'recursive-delete', message: 'dynamic ansible arguments can delete source or print secrets' };
+  }
+  if (!parsed.args) return null;
+  const moduleArgs = parseAnsibleArgs(parsed.args);
+  if (!moduleArgs) {
+    return { rule: 'recursive-delete', message: 'ansible arguments could not be inspected' };
+  }
+  if (ANSIBLE_COMMAND_MODULES.has(parsed.module)) {
+    const command = ansibleCommandPayload(moduleArgs);
+    if (!command) return null;
+    const cwd = typeof moduleArgs.chdir === 'string' ? advanceCwd(ctx.cwd, moduleArgs.chdir) : ctx.cwd;
+    return nestedCheck(command, cwd);
+  }
+  if (ANSIBLE_FILE_MODULES.has(parsed.module) && String(moduleArgs.state || '').toLowerCase() === 'absent') {
+    const target = moduleArgs.path || moduleArgs.dest || moduleArgs.name;
+    if (!target || !deletionAllowed(String(target), ctx)) {
+      return { rule: 'recursive-delete', message: `Recursive force delete is only allowed in ${ctx.config.deletableDirs.join(', ')} or the OS temp dir` };
+    }
+  }
+  return null;
+}
+
 // `git submodule foreach` runs an arbitrary shell command at the root of each
 // submodule worktree; extract that command so checkShell inspects it directly.
 function gitSubmoduleForeach(git, root) {
@@ -1974,6 +2109,8 @@ function checkSegment(seg, producer, ctx, unjoined, depth) {
     const hit = inner?.command ? nestedCheck(inner.command, inner.cwd) : null;
     if (hit) return hit;
   }
+  const ansibleHit = ansibleBypass(tokens, { ...ctx, cwd: segCwd }, nestedCheck);
+  if (ansibleHit) return ansibleHit;
   return xargsBypass(tokens, seg.lead.includes('|') ? producer : undefined, { ...ctx, cwd: segCwd }, depth);
 }
 
