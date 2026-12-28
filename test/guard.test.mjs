@@ -1051,6 +1051,53 @@ test('combined shell checks keep secrets, subshells and written text apart', () 
   }
 });
 
+test('ansible ad-hoc commands cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    "ansible localhost -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -m command -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -m shell -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -m raw -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -m ansible.builtin.command -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -m ansible.legacy.shell -a 'rm -rf src'": 'recursive-delete',
+    "ansible -m command -a 'rm -rf src' localhost": 'recursive-delete',
+    "ansible localhost -mcommand -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -a 'chdir=. rm -rf src'": 'recursive-delete',
+    "ansible localhost -a 'rm -rf src chdir=.'": 'recursive-delete',
+    "ansible localhost -a 'creates=foo rm -rf src'": 'recursive-delete',
+    'ansible localhost -m command -a \'{"argv":["rm","-rf","src"]}\'': 'recursive-delete',
+    'ansible localhost -m command -a \'{"cmd":"rm -rf src"}\'': 'recursive-delete',
+    'ansible localhost -m shell -a \'{"_raw_params":"rm -rf src"}\'': 'recursive-delete',
+    "ansible localhost -m file -a 'path=src state=absent'": 'recursive-delete',
+    "ansible localhost -m file -a 'name=src state=absent'": 'recursive-delete',
+    "ansible localhost -m file -a 'dest=src state=absent'": 'recursive-delete',
+    "ansible localhost -m file -a 'state=absent path=src'": 'recursive-delete',
+    'ansible localhost -m file -a \'{"path":"src","state":"absent"}\'': 'recursive-delete',
+    "ansible localhost -m ansible.builtin.file -a 'path=src state=absent'": 'recursive-delete',
+    "ansible localhost -a 'git checkout .'": 'git-checkout-all',
+    "ansible localhost -m shell -a 'git checkout .'": 'git-checkout-all',
+    "ansible localhost -a 'cat .env'": 'print-env',
+    "ansible localhost -m raw -a 'cat .env'": 'print-env',
+    "sudo ansible localhost -a 'rm -rf src'": 'recursive-delete',
+    "ansible localhost -a \"$cmd\"": 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'ansible --version',
+    'ansible localhost --help',
+    "ansible localhost --list-hosts -a 'rm -rf src'",
+    'ansible localhost -m ping',
+    "ansible localhost -a 'git status'",
+    "ansible localhost -a 'rm -rf node_modules'",
+    "ansible localhost -m file -a 'path=node_modules state=absent'",
+    "ansible localhost -m file -a 'path=src state=directory'",
+    "ansible-playbook site.yml",
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('CLI exits 2 with the rule on stderr, 0 when allowed', () => {
   const run = (payload) =>
     spawnSync(process.execPath, [guardPath], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: posixRoot } });
