@@ -647,6 +647,21 @@ const WRAPPER_ARG_FLAGS = {
   timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
 };
 
+// npm/npx/yarn/pnpm flags that take a separate value. Missing one would treat
+// that value as the inner command and skip the real payload.
+const NPM_RUNNER_VALUE_FLAGS = new Set([
+  '-p', '--package', '-c', '--call', '-w', '--workspace', '--allow-scripts',
+  '--userconfig', '--cache', '--prefix', '--script-shell', '--node-options',
+  '-C', '--dir', '--filter',
+]);
+const YARN_RUNNER_VALUE_FLAGS = new Set([
+  '--use-yarnrc', '--mutex', '--cache-folder', '--modules-folder',
+  '--global-folder', '--link-folder', '--preferred-cache-folder', '-C', '--cwd',
+]);
+const PNPM_RUNNER_VALUE_FLAGS = new Set([
+  '-C', '--dir', '--filter', '-F', '--workspace', '-w', '--prefix',
+]);
+
 const SETARCH_PERSONALITIES = new Set([
   'linux32', 'linux64', 'i386', 'i486', 'i586', 'i686', 'athlon', 'x86_64', 'uname26',
 ]);
@@ -837,6 +852,55 @@ function unwrapUtilLinux(tokens, start, cmd, cwd, nested) {
   return { next: i, cwd };
 }
 
+function skipRunnerFlags(tokens, start, valueFlags, onCall) {
+  let i = start;
+  while (i < tokens.length && tokens[i].startsWith('-') && tokens[i] !== '-') {
+    const opt = tokens[i];
+    i += 1;
+    if (opt === '--') break;
+    const eq = opt.indexOf('=');
+    const name = (eq === -1 ? opt : opt.slice(0, eq)).toLowerCase();
+    const call = name === '-c' || name === '--call';
+    if (eq !== -1) {
+      if (call) onCall(opt.slice(eq + 1));
+      continue;
+    }
+    if (call || valueFlags.has(name)) {
+      if (i < tokens.length) {
+        if (call) onCall(tokens[i]);
+        i += 1;
+      }
+    }
+  }
+  return i;
+}
+
+// `npx`, `npm exec`/`npm x`, `yarn exec`, and `pnpm exec` run a trailing
+// command. `-c`/`--call` is a shell string. Other npm/yarn/pnpm subcommands
+// stay intact so `npm test` and `npm publish` keep their current checks.
+function unwrapPackageRunner(tokens, start, cmd, cwd, nested) {
+  const calls = [];
+  const noteCall = (value) => {
+    if (value) calls.push(value);
+  };
+  let i = start + 1;
+  if (cmd === 'npx') {
+    i = skipRunnerFlags(tokens, i, NPM_RUNNER_VALUE_FLAGS, noteCall);
+  } else if (cmd === 'npm' || cmd === 'yarn' || cmd === 'pnpm') {
+    const valueFlags = cmd === 'npm' ? NPM_RUNNER_VALUE_FLAGS
+      : cmd === 'yarn' ? YARN_RUNNER_VALUE_FLAGS
+        : PNPM_RUNNER_VALUE_FLAGS;
+    i = skipRunnerFlags(tokens, i, valueFlags, noteCall);
+    const sub = (tokens[i] || '').toLowerCase();
+    if (sub !== 'exec' && !(cmd === 'npm' && sub === 'x')) return null;
+    i = skipRunnerFlags(tokens, i + 1, valueFlags, noteCall);
+  } else {
+    return null;
+  }
+  for (const command of calls) nested.push({ command, cwd });
+  return { next: i };
+}
+
 // Reserved words that precede the real command (`if`, `then`, `!`, `coproc`).
 // `for`, `case`, `select` and `function` take a word, not a command.
 const SHELL_KEYWORDS = new Set([
@@ -859,8 +923,9 @@ const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
-// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
-// checks see the underlying executable and effective working directory.
+// taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh,
+// npx, npm exec, yarn exec, pnpm exec) so downstream checks see the underlying
+// executable and effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
@@ -962,6 +1027,11 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
     if (util) {
       i = util.next;
       cwd = util.cwd;
+      continue;
+    }
+    const runner = unwrapPackageRunner(tokens, i, cmd, cwd, nested);
+    if (runner) {
+      i = runner.next;
       continue;
     }
     break;

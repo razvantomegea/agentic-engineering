@@ -989,6 +989,68 @@ test('util-linux wrappers cannot hide deletes, discards, or secret prints', () =
   }
 });
 
+test('package runners cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    'npx rm -rf src': 'recursive-delete',
+    'npx -- rm -rf src': 'recursive-delete',
+    'npx --yes -- rm -rf src': 'recursive-delete',
+    'npx --yes rm -rf src': 'recursive-delete',
+    'npx -y -- rm -rf src': 'recursive-delete',
+    'npx -q -- rm -rf src': 'recursive-delete',
+    'npx --silent -- rm -rf src': 'recursive-delete',
+    'npx --no-install -- rm -rf src': 'recursive-delete',
+    'npx --package cowsay -- rm -rf src': 'recursive-delete',
+    'npx --package=cowsay -- rm -rf src': 'recursive-delete',
+    'npx -p cowsay -- rm -rf src': 'recursive-delete',
+    "npx -c 'rm -rf src'": 'recursive-delete',
+    "npx --call 'rm -rf src'": 'recursive-delete',
+    'npm exec -- rm -rf src': 'recursive-delete',
+    'npm x -- rm -rf src': 'recursive-delete',
+    'npm --silent exec -- rm -rf src': 'recursive-delete',
+    'npm -s exec -- rm -rf src': 'recursive-delete',
+    'npm --silent x -- rm -rf src': 'recursive-delete',
+    'npm exec --yes -- rm -rf src': 'recursive-delete',
+    'npm exec --ignore-scripts -- rm -rf src': 'recursive-delete',
+    'npm --userconfig /dev/null exec -- rm -rf src': 'recursive-delete',
+    "npm exec -c 'rm -rf src'": 'recursive-delete',
+    'yarn exec -- rm -rf src': 'recursive-delete',
+    'yarn --silent exec -- rm -rf src': 'recursive-delete',
+    'yarn -s exec -- rm -rf src': 'recursive-delete',
+    'pnpm exec rm -rf src': 'recursive-delete',
+    'pnpm exec -- rm -rf src': 'recursive-delete',
+    'pnpm --silent exec rm -rf src': 'recursive-delete',
+    'sudo npx -- rm -rf src': 'recursive-delete',
+    'npx --yes -- git checkout .': 'git-checkout-all',
+    'npm exec -- git checkout .': 'git-checkout-all',
+    'yarn exec -- git checkout .': 'git-checkout-all',
+    'pnpm exec git checkout .': 'git-checkout-all',
+    'npx --yes -- cat .env': 'print-env',
+    'npm exec -- cat .env': 'print-env',
+    'yarn exec -- cat .env': 'print-env',
+    'pnpm exec cat .env': 'print-env',
+    "npx -c 'cat .env'": 'print-env',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    'npx --yes cowsay hi',
+    'npx --yes -- git status',
+    'npm exec -- git status',
+    'npm test',
+    'npm exec -- rm -rf node_modules',
+    'npx --yes -- rm -rf node_modules',
+    'yarn exec -- git status',
+    'pnpm exec git status',
+    'yarn exec -- rm -rf node_modules',
+    'pnpm exec rm -rf node_modules',
+    "npx -c 'git status'",
+    'npm exec --silent -- git status',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('git worktree remove -f discards uncommitted worktree files', () => {
   for (const command of [
     'git worktree remove -f ../wt',
