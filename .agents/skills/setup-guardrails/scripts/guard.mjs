@@ -844,9 +844,11 @@ const SHELL_KEYWORDS = new Set([
   'while', 'until', 'do', 'done', 'esac', 'coproc',
 ]);
 
-function skipCommandPrefix(tokens, i) {
+function skipCommandPrefix(tokens, i, env = null) {
   while (i < tokens.length) {
-    if (SHELL_KEYWORDS.has(tokens[i]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) {
+    const assign = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(tokens[i]);
+    if (SHELL_KEYWORDS.has(tokens[i]) || assign) {
+      if (env && assign) env[assign[1]] = assign[2];
       i += 1;
       continue;
     }
@@ -865,11 +867,12 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
   const nested = [];
+  const env = { ...process.env };
   let i = 0;
   while (i < tokens.length) {
-    i = skipCommandPrefix(tokens, i);
+    i = skipCommandPrefix(tokens, i, env);
     if (i >= tokens.length) break;
-    if (SHELL_WORD_KEYWORDS.has(tokens[i])) return { tokens: [], dynamic: [], cwd, nested };
+    if (SHELL_WORD_KEYWORDS.has(tokens[i])) return { tokens: [], dynamic: [], cwd, nested, env };
     const cmd = executableName(tokens[i]);
     if (cmd === 'sudo') {
       i += 1;
@@ -941,7 +944,7 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
         j += 1;
         if (opt === '--') break;
         if (!opt.startsWith('--') && (opt.includes('v') || opt.includes('V'))) {
-          return { tokens: [], dynamic: [], cwd, nested };
+          return { tokens: [], dynamic: [], cwd, nested, env };
         }
       }
       i = j;
@@ -966,7 +969,7 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
     }
     break;
   }
-  return { tokens: tokens.slice(i), dynamic: flags.slice(i), cwd, nested };
+  return { tokens: tokens.slice(i), dynamic: flags.slice(i), cwd, nested, env };
 }
 
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'mksh']);
@@ -1152,12 +1155,210 @@ function rememberAlias(aliases, assignment) {
   if (name) aliases.set(name, assignment.slice(eq + 1));
 }
 
-function gitInvocation(tokens, startCwd, dynamic = null) {
+// Git ignores aliases that hide builtins (`alias.checkout=status` does not
+// change `git checkout`). Dashed commands such as `submodule` can be aliased.
+const GIT_BUILTINS = new Set(`
+  add am annotate apply archive bisect blame branch bugreport bundle cat-file
+  check-attr check-ignore check-mailmap check-ref-format checkout checkout--worker
+  checkout-index cherry cherry-pick clean clone column commit commit-graph
+  commit-tree config count-objects credential credential-cache
+  credential-cache--daemon credential-store describe diagnose diff diff-files
+  diff-index diff-tree difftool fast-export fast-import fetch fetch-pack
+  fmt-merge-msg for-each-ref for-each-repo format-patch fsck fsck-objects
+  fsmonitor--daemon gc get-tar-commit-id grep hash-object help hook index-pack
+  init init-db interpret-trailers log ls-files ls-remote ls-tree mailinfo
+  mailsplit maintenance merge merge-base merge-file merge-index merge-ours
+  merge-recursive merge-recursive-ours merge-recursive-theirs merge-subtree
+  merge-tree mktag mktree multi-pack-index mv name-rev notes pack-objects
+  pack-redundant pack-refs patch-id pickaxe prune prune-packed pull push
+  range-diff read-tree rebase receive-pack reflog remote remote-ext remote-fd
+  repack replace rerere reset restore rev-list rev-parse revert rm send-pack
+  shortlog show show-branch show-index show-ref sparse-checkout stage stash
+  status stripspace submodule--helper switch symbolic-ref tag unpack-file
+  unpack-objects update-index update-ref update-server-info upload-archive
+  upload-archive--writer upload-pack var verify-commit verify-pack verify-tag
+  version whatchanged worktree write-tree
+`.trim().split(/\s+/));
+
+function envFlag(env, name) {
+  const value = env?.[name];
+  return value !== undefined && value !== '' && value !== '0' && value.toLowerCase() !== 'false';
+}
+
+function readTextIfPresent(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function gitConfigPath(base, value, env = process.env) {
+  if (!value) return null;
+  if (value.startsWith('~/') || value === '~') {
+    const home = env.HOME || env.USERPROFILE || os.homedir();
+    return value === '~' ? home : path.join(home, value.slice(2));
+  }
+  return isAbsolute(value) ? value : resolveFrom(base, value);
+}
+
+// Unquoted `#` / `;` start a comment. Quoted values keep `\"`, `\\`, `\n`, `\t`.
+function parseGitConfigValue(raw) {
+  let i = 0;
+  while (i < raw.length && (raw[i] === ' ' || raw[i] === '\t')) i += 1;
+  let out = '';
+  let quote = false;
+  for (; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (!quote && (ch === '#' || ch === ';')) break;
+    if (ch === '"') {
+      quote = !quote;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < raw.length) {
+      const next = raw[i + 1];
+      const escaped = { n: '\n', t: '\t', b: '\b', '"': '"', '\\': '\\' };
+      out += Object.hasOwn(escaped, next) ? escaped[next] : next;
+      i += 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out.trim();
+}
+
+function parseGitConfigEntries(text) {
+  const entries = [];
+  if (!text) return entries;
+  const lines = [];
+  let buf = '';
+  for (const raw of text.split(/\n/)) {
+    const line = raw.replace(/\r$/, '');
+    const continued = /(^|[^\\])\\$/.test(line) || line === '\\';
+    buf += continued ? line.slice(0, -1) : line;
+    if (continued) continue;
+    lines.push(buf);
+    buf = '';
+  }
+  if (buf) lines.push(buf);
+
+  let section = '';
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) continue;
+    const header = /^\[([A-Za-z0-9.-]+)(?:\s+"([^"]*)")?\]$/.exec(trimmed);
+    if (header) {
+      section = header[2] !== undefined ? `${header[1].toLowerCase()}.${header[2]}` : header[1].toLowerCase();
+      continue;
+    }
+    const eq = trimmed.indexOf('=');
+    const key = (eq === -1 ? trimmed : trimmed.slice(0, eq)).trim().toLowerCase();
+    if (!key) continue;
+    const value = eq === -1 ? 'true' : parseGitConfigValue(trimmed.slice(eq + 1));
+    const full = section ? `${section}.${key}` : key;
+    entries.push([full, value]);
+  }
+  return entries;
+}
+
+function loadGitConfigFile(file, aliases, seen, depth, env = process.env) {
+  if (!file || depth > 8) return;
+  const resolved = normalize(file);
+  if (seen.has(resolved.toLowerCase())) return;
+  seen.add(resolved.toLowerCase());
+  const text = readTextIfPresent(file);
+  if (text == null) return;
+  const base = path.posix.dirname(resolved);
+  for (const [key, value] of parseGitConfigEntries(text)) {
+    if (key === 'include.path') {
+      const next = gitConfigPath(base, value, env);
+      if (next) loadGitConfigFile(next, aliases, seen, depth + 1, env);
+      continue;
+    }
+    if (key.startsWith('alias.')) rememberAlias(aliases, `${key}=${value}`);
+  }
+}
+
+function findRepoGitConfig(cwd, gitDir) {
+  if (gitDir && gitDir !== '$' && !/[$~`%]/.test(gitDir)) {
+    const dir = normalize(gitDir);
+    const common = readTextIfPresent(`${dir}/commondir`);
+    const root = common ? resolveFrom(dir, common.trim()) : dir;
+    return `${root}/config`;
+  }
+  if (!cwd || cwd === '$' || /[$~`%]/.test(cwd)) return null;
+  let dir = normalize(cwd);
+  for (;;) {
+    const marker = `${dir}/.git`;
+    try {
+      const st = fs.lstatSync(marker);
+      if (st.isDirectory()) return `${marker}/config`;
+      if (st.isFile()) {
+        const text = readTextIfPresent(marker) || '';
+        const match = /^gitdir:\s*(.+)$/m.exec(text);
+        if (!match) return null;
+        return findRepoGitConfig(cwd, resolveFrom(dir, match[1].trim()));
+      }
+    } catch {
+      // Keep walking toward the filesystem root.
+    }
+    const parent = path.posix.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+// Aliases live in system/global/repo config, not only in `git -c`. `git p` is
+// `git push` when `alias.p=push`.
+function loadGitConfigAliases(cwd, gitDir, env) {
+  const aliases = new Map();
+  const seen = new Set();
+  const vars = env || process.env;
+  if (!envFlag(vars, 'GIT_CONFIG_NOSYSTEM')) {
+    loadGitConfigFile(vars.GIT_CONFIG_SYSTEM || '/etc/gitconfig', aliases, seen, 0, vars);
+  }
+  if (vars.GIT_CONFIG_GLOBAL) {
+    loadGitConfigFile(vars.GIT_CONFIG_GLOBAL, aliases, seen, 0, vars);
+  } else {
+    const home = vars.HOME || vars.USERPROFILE || os.homedir();
+    const xdg = vars.XDG_CONFIG_HOME || (home ? path.join(home, '.config') : '');
+    if (xdg) loadGitConfigFile(path.join(xdg, 'git', 'config'), aliases, seen, 0, vars);
+    if (home) loadGitConfigFile(path.join(home, '.gitconfig'), aliases, seen, 0, vars);
+  }
+  const repoConfig = findRepoGitConfig(cwd, gitDir);
+  if (repoConfig) loadGitConfigFile(repoConfig, aliases, seen, 0, vars);
+  const count = Number(vars.GIT_CONFIG_COUNT || 0);
+  if (Number.isInteger(count) && count > 0 && count <= 256) {
+    for (let n = 0; n < count; n += 1) {
+      const key = vars[`GIT_CONFIG_KEY_${n}`];
+      const value = vars[`GIT_CONFIG_VALUE_${n}`];
+      if (key && value !== undefined) rememberAlias(aliases, `${key}=${value}`);
+    }
+  }
+  return aliases;
+}
+
+function applyCliAlias(aliases, item, env) {
+  if (item.type === 'c') {
+    rememberAlias(aliases, item.value);
+    return;
+  }
+  const eq = item.value.indexOf('=');
+  if (eq <= 0) return;
+  const key = item.value.slice(0, eq);
+  const varName = item.value.slice(eq + 1);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(varName)) return;
+  const value = env?.[varName];
+  if (value !== undefined) rememberAlias(aliases, `${key}=${value}`);
+}
+
+function gitInvocation(tokens, startCwd, dynamic = null, env = null) {
   if (executableName(tokens[0]) !== 'git') return null;
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
   let cwd = startCwd;
   let workTree = null;
-  const aliases = new Map();
+  let gitDir = null;
+  const cliAliases = [];
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith('-')) {
     const opt = tokens[i];
@@ -1174,7 +1375,9 @@ function gitInvocation(tokens, startCwd, dynamic = null) {
       const val = eq === -1 ? tokens[i++] : opt.slice(eq + 1);
       if (name === '-C') cwd = advanceCwd(cwd, val);
       else if (name === '--work-tree') workTree = advanceCwd(cwd, val);
-      else if (name === '-c') rememberAlias(aliases, val);
+      else if (name === '--git-dir') gitDir = val;
+      else if (name === '-c') cliAliases.push({ type: 'c', value: val });
+      else if (name === '--config-env') cliAliases.push({ type: 'config-env', value: val });
     }
   }
   if (i >= tokens.length) return null;
@@ -1182,6 +1385,10 @@ function gitInvocation(tokens, startCwd, dynamic = null) {
     if (/[$~`%]/.test(cwd) || /[$~`%]/.test(workTree)) cwd = '$';
     else if (!isInside(normalize(cwd), workTree)) cwd = workTree;
   }
+  const vars = env || process.env;
+  const resolvedGitDir = gitDir && cwd && cwd !== '$' && !/[$~`%]/.test(gitDir) ? advanceCwd(cwd, gitDir) : gitDir;
+  const aliases = loadGitConfigAliases(cwd, resolvedGitDir, vars);
+  for (const item of cliAliases) applyCliAlias(aliases, item, vars);
   return { args: tokens.slice(i), dynamic: flags.slice(i), cwd, aliases };
 }
 
@@ -1194,6 +1401,7 @@ function aliasCommand(git) {
   const seen = new Set();
   for (let depth = 0; depth < 8; depth += 1) {
     const name = args[0].toLowerCase();
+    if (GIT_BUILTINS.has(name)) break;
     if (!git.aliases.has(name) || seen.has(name)) break;
     seen.add(name);
     const body = git.aliases.get(name).trim();
@@ -1952,7 +2160,7 @@ function checkSegment(seg, producer, ctx, unjoined, depth) {
     }
   }
   const opts = { incompleteContinuation: unjoined && !seg.afterContinuation && seg.endsWithContinuation };
-  const git = gitInvocation(tokens, segCwd, seg.heredocData ? null : dynamic);
+  const git = gitInvocation(tokens, segCwd, seg.heredocData ? null : dynamic, unwrapped.env);
   const discard = gitWorktreeDiscard(git, { ...opts, root: ctx.root });
   if (discard) return discard;
   const blocked = (targets, cwd) => targets && (targets.length === 0 || !targets.every((t) => deletionAllowed(t, { ...ctx, cwd })));
@@ -1966,7 +2174,7 @@ function checkSegment(seg, producer, ctx, unjoined, depth) {
     return { rule: 'git-worktree-force', message: 'git worktree remove -f deletes uncommitted worktree files' };
   }
   const payloads = [
-    { command: aliasCommand(git), cwd: segCwd },
+    { command: aliasCommand(git), cwd: git?.cwd || segCwd },
     { command: trapBody(tokens), cwd: segCwd },
     shellWrapperPayload(tokens, segCwd, seg.hereString) ?? gitSubmoduleForeach(git, ctx.root),
   ];
