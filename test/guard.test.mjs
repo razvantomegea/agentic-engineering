@@ -1051,6 +1051,55 @@ test('combined shell checks keep secrets, subshells and written text apart', () 
   }
 });
 
+test('git aliases from config files and the environment cannot hide deletes, pushes, or discards', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-alias-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-alias-home-'));
+  const previousHome = process.env.HOME;
+  try {
+    fs.mkdirSync(path.join(root, '.git'));
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.writeFileSync(path.join(root, '.git', 'config'), [
+      '[alias]',
+      '\tco = checkout',
+      '\tst = status',
+      '\twipe = !rm -rf src',
+      '\tdiscard = checkout -- .',
+      '\tshowenv = !cat .env',
+      '',
+    ].join('\n'));
+    fs.writeFileSync(path.join(home, '.gitconfig'), '[alias]\n\tp = push\n\tco = checkout\n');
+    process.env.HOME = home;
+
+    const blocked = {
+      'git co .': 'git-checkout-all',
+      'git discard': 'git-checkout-all',
+      'git wipe': 'recursive-delete',
+      'git showenv': 'print-env',
+      'git p': 'git-push',
+      'git p origin main': 'git-push',
+      'git -C src co ..': 'git-checkout-all',
+      "WIPE='!rm -rf src' git --config-env=alias.wipe=WIPE wipe": 'recursive-delete',
+      "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.wipe GIT_CONFIG_VALUE_0='!rm -rf src' git wipe": 'recursive-delete',
+    };
+    for (const [command, expected] of Object.entries(blocked)) {
+      assert.equal(rule(bash(command, root)), expected, command);
+    }
+    for (const command of [
+      'git st',
+      'git co -- src/a.ts',
+      'git status',
+      'git -c alias.co=status co .',
+      'git checkout -- src/a.ts',
+    ]) {
+      assert.equal(bash(command, root), null, command);
+    }
+  } finally {
+    process.env.HOME = previousHome;
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('CLI exits 2 with the rule on stderr, 0 when allowed', () => {
   const run = (payload) =>
     spawnSync(process.execPath, [guardPath], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: posixRoot } });
