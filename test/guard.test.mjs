@@ -425,6 +425,24 @@ test('unquoted backslash escapes are the command bash runs', () => {
     'c\\at .env': 'print-env',
     'c\\at .en\\v': 'print-env',
     'he\\ad -n 5 server.pem': 'print-env',
+    'n\\ohup rm -rf src': 'recursive-delete',
+    'en\\v rm -rf src': 'recursive-delete',
+    'tim\\eout 1 rm -rf src': 'recursive-delete',
+    'nic\\e rm -rf src': 'recursive-delete',
+    'comm\\and rm -rf src': 'recursive-delete',
+    'sud\\o rm -rf src': 'recursive-delete',
+    'stdb\\uf -oL rm -rf src': 'recursive-delete',
+    'sets\\id rm -rf src': 'recursive-delete',
+    'ex\\ec rm -rf src': 'recursive-delete',
+    'fl\\ock . rm -rf src': 'recursive-delete',
+    'wat\\ch -x rm -rf src': 'recursive-delete',
+    'n\\ohup r\\m -rf src': 'recursive-delete',
+    'sud\\o -u root rm -rf src': 'recursive-delete',
+    'en\\v -i rm -rf src': 'recursive-delete',
+    'n\\ohup cat .env': 'print-env',
+    'en\\v cat .env': 'print-env',
+    'n\\ohup git checkout .': 'git-checkout-all',
+    'sud\\o git checkout .': 'git-checkout-all',
   };
   for (const [command, expected] of Object.entries(blocked)) {
     assert.equal(rule(bash(command)), expected, command);
@@ -436,6 +454,9 @@ test('unquoted backslash escapes are the command bash runs', () => {
     'r\\m -rf dist\\sub',
     'git -C dist\\sub status',
     'git\\ checkout .',
+    'n\\ohup rm -rf node_modules',
+    'en\\v git status',
+    'n\\ohup cat README.md',
   ]) {
     assert.equal(bash(command), null, command);
   }

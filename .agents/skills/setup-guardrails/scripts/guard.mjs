@@ -857,38 +857,65 @@ function skipCommandPrefix(tokens, i) {
 
 const SHELL_WORD_KEYWORDS = new Set(['for', 'case', 'select', 'function']);
 
+const COMMAND_WRAPPERS = new Set([
+  'sudo', 'env', 'builtin', 'command',
+  'flock', 'ionice', 'chrt', 'taskset', 'prlimit', 'setpriv', 'setarch',
+  'unshare', 'script', 'choom', 'watch', 'capsh',
+  ...Object.keys(WRAPPER_ARG_FLAGS),
+  ...SETARCH_WRAPPERS,
+]);
+
+// `n\ohup rm -rf src` is `nohup rm -rf src`. Decode wrapper names and flags
+// before unwrapping; leave path operands (`dist\sub`) unchanged.
+function decodeWrapperView(tokens) {
+  return tokens.map((token) => {
+    if (!token?.includes('\\') || looksLikeWindowsPath(token)) return token;
+    const decoded = decodeBashEscapes(token);
+    if (decoded.startsWith('-')) return decoded;
+    if (
+      COMMAND_WRAPPERS.has(executableName(decoded))
+      || SHELL_KEYWORDS.has(decoded)
+      || SHELL_WORD_KEYWORDS.has(decoded)
+    ) {
+      return decoded;
+    }
+    return token;
+  });
+}
+
 // Strips leading ENV=val assignments, shell keywords and command wrappers (sudo, env, nohup,
 // command, nice, time, exec, stdbuf, setsid, timeout, flock, ionice, chrt,
 // taskset, prlimit, setpriv, setarch, unshare, script, choom, watch, capsh) so downstream
 // checks see the underlying executable and effective working directory.
 function unwrapCommand(tokens, startCwd, dynamic = null) {
   const flags = dynamic && dynamic.length === tokens.length ? dynamic : tokens.map(() => false);
+  const view = decodeWrapperView(tokens);
   let cwd = startCwd;
   const nested = [];
   let i = 0;
-  while (i < tokens.length) {
-    i = skipCommandPrefix(tokens, i);
-    if (i >= tokens.length) break;
-    if (SHELL_WORD_KEYWORDS.has(tokens[i])) return { tokens: [], dynamic: [], cwd, nested };
-    const cmd = executableName(tokens[i]);
+  while (i < view.length) {
+    i = skipCommandPrefix(view, i);
+    if (i >= view.length) break;
+    if (SHELL_WORD_KEYWORDS.has(view[i])) return { tokens: [], dynamic: [], cwd, nested };
+    const cmd = executableName(view[i]);
     if (cmd === 'sudo') {
       i += 1;
-      while (i < tokens.length && tokens[i].startsWith('-')) {
-        const opt = tokens[i];
+      while (i < view.length && view[i].startsWith('-')) {
+        const opt = view[i];
         i += 1;
         if (opt === '--') break;
         if (opt.startsWith('--')) {
           const eq = opt.indexOf('=');
           const name = eq === -1 ? opt : opt.slice(0, eq);
           if (SUDO_LONG_ARGS.has(name)) {
-            const val = eq === -1 ? tokens[i++] : opt.slice(eq + 1);
+            const val = eq === -1 ? view[i++] : opt.slice(eq + 1);
             if (name === '--chdir') cwd = advanceCwd(cwd, val);
           }
         } else {
           for (let j = 1; j < opt.length; j += 1) {
             const ch = opt[j];
             if ('CcDghpRrTtUu'.includes(ch)) {
-              const val = j + 1 < opt.length ? opt.slice(j + 1) : tokens[i++];
+              const val = j + 1 < opt.length ? opt.slice(j + 1) : view[i++];
               if (ch === 'D') cwd = advanceCwd(cwd, val);
               break;
             }
@@ -899,14 +926,14 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
     }
     if (cmd === 'env') {
       i += 1;
-      while (i < tokens.length && tokens[i].startsWith('-')) {
-        const opt = tokens[i];
+      while (i < view.length && view[i].startsWith('-')) {
+        const opt = view[i];
         i += 1;
         if (opt === '--') break;
         if (opt.startsWith('--')) {
           const eq = opt.indexOf('=');
           const name = eq === -1 ? opt : opt.slice(0, eq);
-          const value = eq === -1 ? tokens[i] : opt.slice(eq + 1);
+          const value = eq === -1 ? view[i] : opt.slice(eq + 1);
           if (name === '--split-string' && value !== undefined) {
             nested.push({ command: value, cwd });
             if (eq === -1) i += 1;
@@ -920,7 +947,7 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
           for (let j = 1; j < opt.length; j += 1) {
             const flag = opt[j];
             if (!'uCPS'.includes(flag)) continue;
-            const value = j + 1 < opt.length ? opt.slice(j + 1) : tokens[i++];
+            const value = j + 1 < opt.length ? opt.slice(j + 1) : view[i++];
             if (flag === 'C') cwd = advanceCwd(cwd, value);
             if (flag === 'S' && value !== undefined) nested.push({ command: value, cwd });
             break;
@@ -931,13 +958,13 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
     }
     if (cmd === 'builtin') {
       i += 1;
-      if (i < tokens.length && tokens[i] === '--') i += 1;
+      if (i < view.length && view[i] === '--') i += 1;
       continue;
     }
     if (cmd === 'command') {
       let j = i + 1;
-      while (j < tokens.length && tokens[j].startsWith('-')) {
-        const opt = tokens[j];
+      while (j < view.length && view[j].startsWith('-')) {
+        const opt = view[j];
         j += 1;
         if (opt === '--') break;
         if (!opt.startsWith('--') && (opt.includes('v') || opt.includes('V'))) {
@@ -950,15 +977,15 @@ function unwrapCommand(tokens, startCwd, dynamic = null) {
     if (Object.hasOwn(WRAPPER_ARG_FLAGS, cmd)) {
       const takesArg = WRAPPER_ARG_FLAGS[cmd];
       i += 1;
-      while (i < tokens.length && tokens[i].startsWith('-')) {
-        const opt = tokens[i++];
+      while (i < view.length && view[i].startsWith('-')) {
+        const opt = view[i++];
         if (opt === '--') break;
         if (takesArg.has(opt)) i += 1;
       }
-      if (cmd === 'timeout' && i < tokens.length) i += 1;
+      if (cmd === 'timeout' && i < view.length) i += 1;
       continue;
     }
-    const util = unwrapUtilLinux(tokens, i, cmd, cwd, nested);
+    const util = unwrapUtilLinux(view, i, cmd, cwd, nested);
     if (util) {
       i = util.next;
       cwd = util.cwd;
