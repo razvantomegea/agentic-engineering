@@ -400,6 +400,38 @@ test('prefixed commands, shell -c wrappers, and git submodule foreach cannot byp
   }
 });
 
+test('parameter defaults cannot hide deletes, discards, or secret prints', () => {
+  const blocked = {
+    '${UNSET:-rm} -rf src': 'recursive-delete',
+    '${UNSET-rm} -rf src': 'recursive-delete',
+    '${UNSET:=rm} -rf src': 'recursive-delete',
+    '${UNSET=rm} -rf src': 'recursive-delete',
+    '${UNSET:-/bin/rm} -rf src': 'recursive-delete',
+    '"${UNSET:-rm}" -rf src': 'recursive-delete',
+    '${A:-${B:-rm}} -rf src': 'recursive-delete',
+    '${W:-sudo} rm -rf src': 'recursive-delete',
+    '${FOO:+rm} -rf src': 'recursive-delete',
+    'rm ${FLAGS:--rf} src': 'recursive-delete',
+    '${UNSET:-cat} .env': 'print-env',
+    'cat "${F:-.env}"': 'print-env',
+    '${UNSET:-git} checkout .': 'git-checkout-all',
+    '${UNSET:-git} reset --hard': 'git-reset-hard',
+    'sudo ${UNSET:-rm} -rf src': 'recursive-delete',
+  };
+  for (const [command, expected] of Object.entries(blocked)) {
+    assert.equal(rule(bash(command)), expected, command);
+  }
+  for (const command of [
+    "'${UNSET:-rm}' -rf src",
+    '\\${UNSET:-rm} -rf src',
+    'echo ${UNSET:-rm}',
+    '${PAGER:-cat} README.md',
+    '${UNSET:-rm} -rf node_modules',
+  ]) {
+    assert.equal(bash(command), null, command);
+  }
+});
+
 test('unquoted backslash escapes are the command bash runs', () => {
   const blocked = {
     'gi\\t checkout .': 'git-checkout-all',

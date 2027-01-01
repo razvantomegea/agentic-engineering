@@ -1795,6 +1795,101 @@ function producerOutputFromScript(script, cwd) {
   return literalProducerOutput(segs[0].tokens, cwd);
 }
 
+// `${name:-word}` and `${name-word}` become `word` when `name` is unset, which is
+// the usual case for a default written into the command. `:=`/`=` assign that
+// default, and `:+`/`+` use `word` when `name` is set. Single quotes and a
+// backslash before `$` keep the text literal. Nested defaults expand first.
+function readParameterExpansion(command, start) {
+  let depth = 1;
+  let quote = null;
+  for (let i = start + 2; i < command.length; i += 1) {
+    const ch = command[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '$' && command[i + 1] === '{') {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return { inner: command.slice(start + 2, i), end: i };
+    }
+  }
+  return null;
+}
+
+function parameterDefaultWord(inner) {
+  const match = /^(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*$!-])(?::-|-|:=|=|:\+|\+)([\s\S]*)$/.exec(inner);
+  return match ? match[1] : null;
+}
+
+function expandLiteralParameterDefaults(command) {
+  let out = '';
+  let i = 0;
+  let quote = null;
+  let changed = false;
+  while (i < command.length) {
+    const ch = command[i];
+    if (quote === "'") {
+      out += ch;
+      if (ch === "'") quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < command.length) {
+      out += ch + command[i + 1];
+      i += 2;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    } else if (ch === '$' && command[i + 1] === "'") {
+      const decoded = decodeAnsiC(command, i + 2);
+      out += command.slice(i, decoded.next);
+      i = decoded.next;
+      continue;
+    }
+    if ((quote === '"' || quote === null) && ch === '$' && command[i + 1] === '{') {
+      const sub = readParameterExpansion(command, i);
+      if (!sub) {
+        out += ch;
+        i += 1;
+        continue;
+      }
+      const word = parameterDefaultWord(sub.inner);
+      if (word !== null) {
+        out += expandLiteralParameterDefaults(word);
+        changed = true;
+        i = sub.end + 1;
+        continue;
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return changed ? out : command;
+}
+
 // Command substitutions strip trailing newlines before the shell parses the result.
 function expandLiteralSubstitutions(raw, cwd) {
   let out = '';
@@ -1990,6 +2085,11 @@ function segmentMove(seg, cwd) {
 function checkShellVariant(text, ctx, unjoined, depth) {
   const textHit = matchTextRules(text, ctx.config);
   if (textHit) return textHit;
+  const defaults = expandLiteralParameterDefaults(text);
+  if (defaults !== text) {
+    const hit = checkShell(defaults, ctx, depth + 1);
+    if (hit) return hit;
+  }
   for (const inner of shellExpansions(text)) {
     const hit = checkShell(inner, ctx, depth + 1);
     if (hit) return hit;
