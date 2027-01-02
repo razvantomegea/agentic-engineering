@@ -566,6 +566,13 @@ function segments(command) {
       i = decoded.next - 1;
       continue;
     }
+    // `$"..."` is locale quoting: Bash drops the `$` and parses the rest as `"..."`.
+    if (ch === '$' && command[i + 1] === '"') {
+      quote = '"';
+      hasToken = true;
+      i += 1;
+      continue;
+    }
     if (ch === '"' || ch === "'") {
       quote = ch;
       hasToken = true;
@@ -1451,6 +1458,11 @@ function shellExpansions(command) {
       i += 1;
       continue;
     }
+    if (ch === '$' && command[i + 1] === '"') {
+      quote = '"';
+      i += 2;
+      continue;
+    }
     if (ch === '"' || ch === "'") {
       quote = ch;
       i += 1;
@@ -1821,6 +1833,11 @@ function expandLiteralSubstitutions(raw, cwd) {
         i += 1;
         continue;
       }
+    } else if (ch === '$' && raw[i + 1] === '"') {
+      quote = '"';
+      out += '"';
+      i += 2;
+      continue;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       out += ch;
